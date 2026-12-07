@@ -75701,7 +75701,7 @@ Verdict: ${verdict.summary}
 // ../packages/cli/package.json
 var package_default = {
   name: "releaseproof",
-  version: "0.2.2",
+  version: "0.3.0",
   description: "Verify that an npm release matches its source before you approve it.",
   license: "MIT",
   author: "Ujjwal Verma",
