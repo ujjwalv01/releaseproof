@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
   decideLabels,
   FIRST_TIME_CONTRIBUTOR,
   GOOD_FIRST_PR,
   OWN_LABELS,
+  pullRequestsForRun,
   run,
 } from "./label-pr.mjs";
 
@@ -193,5 +195,109 @@ describe("run", () => {
       },
     });
     await expect(run({ ...input, pull_request: pr }, api, quiet)).resolves.toBeUndefined();
+  });
+});
+
+describe("run on a workflow_run event", () => {
+  const sha = "a".repeat(40);
+  const workflowRun = (overrides = {}) => ({
+    repository: { full_name: "o/r" },
+    workflow_run: {
+      event: "pull_request",
+      head_sha: sha,
+      head_repository: { full_name: "fork/r" },
+      // Never trusted: workflow_run names no pull request for forks, and this run is not ours.
+      pull_requests: [{ number: 1 }],
+      ...overrides,
+    },
+  });
+  const pull = (number, headSha, headRepo, labels = []) => ({
+    number,
+    head: { sha: headSha, repo: headRepo ? { full_name: headRepo } : null },
+    user: { login: "alice", type: "User" },
+    labels: labels.map((name) => ({ name })),
+  });
+  function fakeApi(pages) {
+    const graphql = vi.fn(async () => ({
+      repository: { pullRequest: { closingIssuesReferences: { nodes: [] } } },
+    }));
+    const rest = vi.fn(async (method, path) => {
+      const page = /^\/repos\/o\/r\/pulls\?state=open&per_page=100&page=(\d+)$/.exec(path)?.[1];
+      if (method === "GET" && page) {
+        return pages[Number(page) - 1] ?? [];
+      }
+      if (method === "GET" && path.startsWith("/search/issues")) {
+        return { total_count: 0 };
+      }
+      return {};
+    });
+    return { graphql, rest };
+  }
+  const labelled = (api) =>
+    api.rest.mock.calls
+      .filter(([method, path]) => method === "POST" && /\/issues\/\d+\/labels$/.test(path))
+      .map(([, path]) => Number(/issues\/(\d+)\//.exec(path)?.[1]));
+
+  it("labels the open pull request whose head is the run's commit in the run's repository", async () => {
+    const api = fakeApi([
+      [pull(7, sha, "someone/else"), pull(8, "b".repeat(40), "fork/r"), pull(9, sha, "Fork/R")],
+    ]);
+    await run(workflowRun(), api, () => {});
+    expect(labelled(api)).toEqual([9]);
+    expect(api.graphql).toHaveBeenCalledWith(expect.any(String), {
+      owner: "o",
+      name: "r",
+      number: 9,
+    });
+  });
+
+  it("reads further pages of open pull requests, and stops at a short page", async () => {
+    const filler = Array.from({ length: 100 }, (_, i) => pull(100 + i, "c".repeat(40), "x/r"));
+    const api = fakeApi([filler, [pull(42, sha, "fork/r")]]);
+    expect(
+      (await pullRequestsForRun(workflowRun().workflow_run, "o/r", api)).map((p) => p.number),
+    ).toEqual([42]);
+    expect(api.rest).toHaveBeenCalledTimes(2);
+  });
+
+  it("does nothing for runs of other events, without a match, or without a head repository", async () => {
+    for (const event of [
+      workflowRun({ event: "push" }),
+      workflowRun({ head_repository: null }),
+      workflowRun({ head_sha: "" }),
+    ]) {
+      const api = fakeApi([[pull(9, sha, "fork/r")]]);
+      await run(event, api, () => {});
+      expect(labelled(api), JSON.stringify(event.workflow_run)).toEqual([]);
+    }
+    const api = fakeApi([[pull(9, "d".repeat(40), "fork/r")]]);
+    const log = vi.fn();
+    await run(workflowRun(), api, log);
+    expect(labelled(api)).toEqual([]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("no open pull request has head"));
+  });
+});
+
+describe("label-pr.yml", () => {
+  const workflow = readFileSync(new URL("../workflows/label-pr.yml", import.meta.url), "utf8");
+  const code = workflow
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("#"))
+    .join("\n");
+  const expression = (inner) => ["$", "{{ ", inner, " }}"].join("");
+
+  it("runs after pr-events.yml through workflow_run, never on pull_request_target", () => {
+    expect(code).toMatch(/^ {2}workflow_run:\n {4}workflows: \["Pull request events"\]$/m);
+    expect(code).not.toMatch(/pull_request_target/);
+  });
+
+  it("never checks out, downloads or names the pull request's code", () => {
+    expect(code).toContain("sparse-checkout: .github/scripts");
+    expect(code).toContain("persist-credentials: false");
+    expect(code).not.toMatch(/head_sha|head_branch|head\.ref|refs\/pull|download-artifact/);
+    expect(code.match(/\$\{\{[^}]*\}\}/g)).toEqual([
+      expression("github.event.repository.default_branch"),
+      expression("github.token"),
+    ]);
   });
 });

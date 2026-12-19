@@ -820,6 +820,25 @@ describe("automerge.yml", () => {
     }
   });
 
+  it("no workflow uses pull_request_target, which GitHub restricts on public repositories", () => {
+    for (const file of readdirSync(dir)) {
+      expect(hasTrigger(read(file), "pull_request_target"), file).toBe(false);
+    }
+  });
+
+  it("is started by the no-op pr-events.yml, which runs nothing from the pull request", () => {
+    const relay = read("pr-events.yml");
+    expect(/^name: (.+)$/m.exec(relay)?.[1]).toBe("Pull request events");
+    for (const type of ["labeled", "synchronize", "edited", "ready_for_review"]) {
+      expect(relay).toMatch(new RegExp(`^    types: \\[.*\\b${type}\\b.*\\]$`, "m"));
+    }
+    const code = relay
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("#"))
+      .join("\n");
+    expect(code).not.toMatch(/uses:|\$\{\{|upload-artifact/);
+  });
+
   it("never checks out or names the pull request's code", () => {
     const code = workflow
       .split("\n")
@@ -830,7 +849,6 @@ describe("automerge.yml", () => {
     expect(code).toContain("persist-credentials: false");
     expect(code).not.toMatch(/pull_request\.head|head_ref|head\.sha|head\.ref|refs\/pull/);
     expect(code.match(/\$\{\{[^}]*\}\}/g)).toEqual([
-      expression("github.event.pull_request.number || 'ci'"),
       expression("github.event.repository.default_branch"),
       expression("github.token"),
     ]);

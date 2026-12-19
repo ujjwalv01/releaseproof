@@ -1,0 +1,25 @@
+name: Pull request events
+
+# A no-op that only records that something happened on a pull request. Its completed run
+# starts label-pr.yml and automerge.yml through workflow_run, which run from the default
+# branch with a token that may write.
+#
+# Why not pull_request_target: GitHub restricts that event on public repositories by default
+# (https://gh.io/securely-using-pull_request_target). workflow_run is the pattern GitHub
+# recommends instead: the pull request's own run gets a read-only token and no secrets, and
+# the privileged run never sees anything from it except that it finished. Those workflows find
+# the pull request through the GitHub API (by its head commit), so nothing this run could
+# write, print or upload is ever read by them. Keep it a no-op: no checkout, no expressions.
+on:
+  pull_request:
+    types: [opened, reopened, edited, labeled, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Record the event for the label and automerge workflows
+        run: echo "recorded"

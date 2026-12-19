@@ -1,9 +1,11 @@
 // Labels a pull request from the issues it closes, and marks first-time contributors.
-// Run by .github/workflows/label-pr.yml on pull_request_target events.
+// Run by .github/workflows/label-pr.yml when a "Pull request events" run (pr-events.yml)
+// completes, through workflow_run.
 //
 // That event has a write token even for pull requests from forks, so this script must never
-// read or run anything from the pull request itself: it uses the event's numbers and logins
-// and the GitHub API only. Linked issues come from GitHub's own closingIssuesReferences
+// read or run anything from the pull request itself, nor anything the triggering run
+// produced: it finds the pull request by the run's head commit through the GitHub API and
+// uses numbers and logins from the API only. Linked issues come from GitHub's own closingIssuesReferences
 // (closing keywords such as "Closes #12" and issues linked in the sidebar), so the title and
 // body are never parsed here.
 
@@ -104,14 +106,72 @@ function githubApi(token) {
   };
 }
 
-/** Handles one pull_request_target event. `api` has `rest(method, path, body)` and `graphql`. */
+/** At most this many pages of open pull requests are searched for a run's head commit. */
+const MAX_PULL_PAGES = 10;
+
+/**
+ * The open pull requests whose head is the commit a workflow_run ran on, from the GitHub API.
+ * For forks the event names no pull request, so they are matched by head commit and head
+ * repository; nothing from the triggering run itself is trusted.
+ */
+export async function pullRequestsForRun(workflowRun, repository, api) {
+  const sha = workflowRun?.head_sha;
+  const headRepository = workflowRun?.head_repository?.full_name?.toLowerCase();
+  if (!sha || !headRepository) {
+    return [];
+  }
+  const matches = [];
+  for (let page = 1; page <= MAX_PULL_PAGES; page++) {
+    const pulls = await api.rest(
+      "GET",
+      `/repos/${repository}/pulls?state=open&per_page=100&page=${page}`,
+    );
+    if (!Array.isArray(pulls)) {
+      break;
+    }
+    for (const pr of pulls) {
+      if (pr?.head?.sha === sha && pr.head.repo?.full_name?.toLowerCase() === headRepository) {
+        matches.push(pr);
+      }
+    }
+    if (pulls.length < 100) {
+      break;
+    }
+  }
+  return matches;
+}
+
+/**
+ * Handles one event: a workflow_run of pr-events.yml (the pull request is looked up by its
+ * head commit), or an event that carries the pull request (kept for tests and manual runs).
+ * `api` has `rest(method, path, body)` and `graphql`.
+ */
 export async function run(event, api, log = console.log) {
-  const pr = event.pull_request;
   const repository = event.repository?.full_name ?? "";
   const [owner, name] = repository.split("/");
-  if (!pr || !owner || !name) {
-    return log("not a pull request event; nothing to do");
+  if (!owner || !name) {
+    return log("no repository in the event; nothing to do");
   }
+  if (event.pull_request) {
+    return labelPullRequest(event.pull_request, { repository, owner, name }, api, log);
+  }
+  if (event.workflow_run) {
+    if (event.workflow_run.event !== "pull_request") {
+      return log(`run for a ${event.workflow_run.event} event; nothing to do`);
+    }
+    const pulls = await pullRequestsForRun(event.workflow_run, repository, api);
+    if (pulls.length === 0) {
+      return log(`no open pull request has head ${event.workflow_run.head_sha}; nothing to do`);
+    }
+    for (const pr of pulls) {
+      await labelPullRequest(pr, { repository, owner, name }, api, log);
+    }
+    return;
+  }
+  return log("not a pull request event; nothing to do");
+}
+
+async function labelPullRequest(pr, { repository, owner, name }, api, log) {
   const login = pr.user?.login ?? "";
   const isBot = pr.user?.type === "Bot";
 

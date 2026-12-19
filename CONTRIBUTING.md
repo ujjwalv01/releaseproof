@@ -165,7 +165,8 @@ Docker flags or the planner need a unit test and, when they affect real packages
    In the description: what changed, why, how you tested it, and `Closes #<issue>` when
    it resolves an issue. A bot then copies that issue's labels onto the pull request (a
    "good first issue" becomes "good first pr") and marks first pull requests with
-   "first-time contributor". The template checklist is short; tick what applies.
+   "first-time contributor"; on a first pull request that happens once a maintainer has
+   approved its workflow runs. The template checklist is short; tick what applies.
 
 9. **CI and review.** CI runs lint, typecheck, tests on Node 22 and 24, the packed
    manifest check and the Action self-test (a real rebuild of `sigstore@5.0.0` in
@@ -203,7 +204,10 @@ request says it closes. Three things to know: a merge made this way starts the
 website deploy but not the release workflow, so the "Version Packages" pull request picks
 the change up on the next ordinary merge; updating the branch from `main` counts as a
 change; and a review submitted after the label does not count, so add the label last. The
-logic is in `.github/scripts/automerge.mjs`.
+label is picked up when the "Pull request events" run it starts has finished (GitHub
+restricts `pull_request_target`, so the workflows use `workflow_run`); for a first-time
+contributor that run waits for the workflow approval like CI does. The logic is in
+`.github/scripts/automerge.mjs`.
 
 ## The website
 
