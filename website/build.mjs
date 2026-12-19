@@ -144,6 +144,24 @@ export function rewriteHref(href, source, { pages = PAGES, root = ROOT } = {}) {
 }
 
 /**
+ * The repository path of an image a Markdown file shows with a relative `src`, so the site
+ * can copy it next to the pages and keep the same relative `src`. Absolute URLs stay as they
+ * are; a path outside the repository is an error.
+ */
+export function imagePath(src, source) {
+  if (ABSOLUTE_URL.test(src)) {
+    return undefined;
+  }
+  const target = path.posix.normalize(
+    path.posix.join(path.posix.dirname(source), decodeURIComponent(src.split(/[?#]/)[0] ?? "")),
+  );
+  if (target === "." || target === ".." || target.startsWith("../") || target.startsWith("/")) {
+    throw new Error(`${source}: the image ${src} points outside the repository`);
+  }
+  return target;
+}
+
+/**
  * Markdown to HTML with GitHub's heading anchors, links rewritten for the site, tables in a
  * scrolling wrapper with each cell labelled by its column, and an anchor on every rule id in a rule table ("Id" in the first header
  * cell), so `rules.html#dependency-added` points at its row.
@@ -156,6 +174,14 @@ export function renderMarkdown(markdown, source, options = {}) {
     walkTokens(token) {
       if (token.type === "link") {
         token.href = rewriteHref(token.href, source, options);
+      }
+      if (token.type === "image") {
+        // Pages are written flat into the site root, so a repository path is the site path.
+        const target = imagePath(token.href, source);
+        if (target !== undefined) {
+          token.href = target;
+          options.images?.add(target);
+        }
       }
       if (token.type === "table") {
         // Each cell carries its column's heading: on phones a row is shown as a card, with
@@ -435,15 +461,20 @@ export function build({
     commit: /^[0-9a-f]{40}$/.test(commit ?? "") ? commit : undefined,
   };
   const html = new Map();
+  // Images the Markdown shows from the repository (such as the README's demo GIF).
+  const images = new Set();
   for (const page of PAGES) {
     const markdown = readFileSync(path.join(root, page.source), "utf8");
     const headings = [];
-    const rendered = renderMarkdown(markdown, page.source, { root, headings });
+    const rendered = renderMarkdown(markdown, page.source, { root, headings, images });
     const body = page.output === "index.html" ? decorateHome(rendered) : rendered;
     html.set(page.output, renderPage({ page, body, site, headings }));
   }
   const assets = ["style.css", ...readdirSync(path.join(HERE, "images")).map((f) => `images/${f}`)];
-  const problems = checkLinks(html, (file) => assets.includes(file));
+  const problems = checkLinks(
+    html,
+    (file) => assets.includes(file) || (images.has(file) && existsSync(path.join(root, file))),
+  );
   if (problems.length > 0) {
     throw new Error(`The website has broken links:\n${problems.join("\n")}`);
   }
@@ -457,6 +488,10 @@ export function build({
   writeFileSync(path.join(outDir, "robots.txt"), renderRobotsTxt());
   for (const asset of assets) {
     copyFileSync(path.join(HERE, asset), path.join(outDir, asset));
+  }
+  for (const image of images) {
+    mkdirSync(path.dirname(path.join(outDir, image)), { recursive: true });
+    copyFileSync(path.join(root, image), path.join(outDir, image));
   }
   return { outDir, pages: [...html.keys()] };
 }

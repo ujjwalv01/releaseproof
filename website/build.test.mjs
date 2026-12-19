@@ -7,6 +7,7 @@ import {
   CONTENT_SECURITY_POLICY,
   checkLinks,
   escapeHtml,
+  imagePath,
   PAGES,
   pageUrl,
   REPOSITORY,
@@ -102,6 +103,19 @@ describe("renderMarkdown", () => {
   });
 });
 
+describe("imagePath", () => {
+  it("maps a relative image to its repository path and leaves absolute URLs alone", () => {
+    expect(imagePath("./docs/demo.gif", "README.md")).toBe("docs/demo.gif");
+    expect(imagePath("img/a.png", "docs/faq.md")).toBe("docs/img/a.png");
+    expect(imagePath("https://example.com/a.png", "README.md")).toBeUndefined();
+  });
+
+  it("rejects an image outside the repository", () => {
+    expect(() => imagePath("../outside.png", "README.md")).toThrow(/outside the repository/);
+    expect(() => imagePath("../../x.png", "docs/faq.md")).toThrow(/outside the repository/);
+  });
+});
+
 describe("checkLinks", () => {
   const pages = new Map([
     ["a.html", '<h1 id="top">A</h1><a href="b.html#here">b</a><img src="images/x.svg">'],
@@ -151,6 +165,11 @@ describe("build", () => {
     rmSync(outDir, { recursive: true, force: true });
   });
   const page = (file) => readFileSync(path.join(outDir, file), "utf8");
+
+  it("copies images the Markdown shows from the repository, such as the README demo", () => {
+    expect(page("index.html")).toContain('src="docs/demo.gif"');
+    expect(existsSync(path.join(outDir, "docs/demo.gif"))).toBe(true);
+  });
 
   it("writes every page, the stylesheet and the images", () => {
     expect(result.pages).toEqual(PAGES.map((p) => p.output));

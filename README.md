@@ -2,6 +2,8 @@
 
 **Verify every npm release matches its source before you approve it.**
 
+![A real run of npx releaseproof check sigstore@5.0.0: provenance verified, rebuilt in Docker, 9 files identical, verdict MATCHES SOURCE, exit code 0](./docs/demo.gif)
+
 Documentation website: [ujjwalv01.github.io/releaseproof](https://ujjwalv01.github.io/releaseproof/)
 · [Sponsor the project](https://github.com/sponsors/ujjwalv01)
 
