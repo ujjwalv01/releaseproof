@@ -11,6 +11,12 @@ name: Release
 #      NPM_STAGE_TOKEN = granular token limited to this package, "Read and write (stage only)".
 #      Missing secret = the job fails, never "safe" (issue #3).
 #   4. A maintainer approves with 2FA: npm stage approve <id>.
+# While a version is staged and waits for that decision, later pushes to main do not stage it
+# again: every npm stage publish signs provenance and writes it to Rekor before the registry
+# answers, and Rekor is append-only (issue #107). The stage job lists the staged items with
+# NPM_STAGE_TOKEN (the OIDC token cannot list) and stops, green, when this version is among
+# them. If the listing fails, nothing is staged. The ways out of a pending version: approve or
+# reject it (npm stage approve|reject <id>), or merge the next Version Packages PR.
 # Armed once releaseproof exists on npm and its trusted publisher (stage-only) points at this
 # workflow file. Until then the stage job finds no package and skips.
 on:
@@ -98,10 +104,27 @@ jobs:
         if: steps.decide.outputs.stage == 'true'
         run: npm install -g npm@latest
 
+      # npm view only knows published versions, so a version that is staged and waits for
+      # approval looks new. The token is given to this step only.
+      - name: Skip a version that is already staged
+        id: pending
+        if: steps.decide.outputs.stage == 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_STAGE_TOKEN }}
+          PACKAGE: releaseproof
+          VERSION: ${{ steps.decide.outputs.version }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::error::repository secret NPM_STAGE_TOKEN is not set; cannot tell whether $PACKAGE@$VERSION is already staged, so nothing is staged (issue #107)"
+            exit 1
+          fi
+          npm stage list "$PACKAGE" --json > /tmp/stage-list.json
+          node .github/scripts/release-stage.mjs pending /tmp/stage-list.json
+
       # pnpm pack rewrites catalog:/workspace: specifiers to real ranges; npm pack does not,
       # and a manifest with "diff": "catalog:" cannot be installed by anyone.
       - name: Pack with pnpm and refuse a manifest with pnpm-only specifiers
-        if: steps.decide.outputs.stage == 'true'
+        if: steps.pending.outputs.stage == 'true'
         working-directory: packages/cli
         env:
           VERSION: ${{ steps.decide.outputs.version }}
@@ -117,17 +140,24 @@ jobs:
 
       # npm stage publish is npm publish with a stage flag (npm/cli lib/commands/stage/publish.js),
       # so it takes the same <package-spec>: here the tarball pnpm just produced.
+      # A 409 "Cannot stage previously published version" (the version was staged between the
+      # listing above and this step) ends the job green with a warning and no stage id, so
+      # verify-staged is skipped; every other npm error fails the job (issue #79).
       - name: npm stage publish (trusted publishing, provenance)
         id: stage
-        if: steps.decide.outputs.stage == 'true'
+        if: steps.pending.outputs.stage == 'true'
         working-directory: packages/cli
         env:
+          PACKAGE: releaseproof
           VERSION: ${{ steps.decide.outputs.version }}
         run: |
-          npm stage publish "/tmp/pack/releaseproof-$VERSION.tgz" --access public --provenance --json | tee /tmp/stage.json
-          STAGE_ID=$(node -e 'const r=JSON.parse(require("node:fs").readFileSync("/tmp/stage.json","utf8")); console.log(Object.values(r)[0]?.stageId ?? "")')
-          test -n "$STAGE_ID"
-          echo "stage-id=$STAGE_ID" >> "$GITHUB_OUTPUT"
+          set +e
+          npm stage publish "/tmp/pack/releaseproof-$VERSION.tgz" --access public --provenance --json > /tmp/stage.json 2> /tmp/stage.err
+          CODE=$?
+          set -e
+          cat /tmp/stage.json
+          cat /tmp/stage.err >&2
+          node "$GITHUB_WORKSPACE/.github/scripts/release-stage.mjs" result /tmp/stage.json /tmp/stage.err "$CODE"
 
   verify-staged:
     name: Verify the staged release with releaseproof itself
