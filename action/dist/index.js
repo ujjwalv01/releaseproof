@@ -75214,8 +75214,9 @@ function buildVerdict(input) {
     reasons.push(`the release tarball could not be read: ${release.problems.join("; ")}`);
   }
   if (!source) {
+    const missing = input.expectations.repository ? "--repo was given but no --commit; add --commit <sha> to rebuild from that repository" : "no --repo/--commit was given";
     reasons.push(
-      `no source to rebuild from: provenance is ${provenance.status}${provenance.problems.length > 0 ? ` (${provenance.problems.join("; ")})` : ""} and no --repo/--commit was given`
+      `no source to rebuild from: provenance is ${provenance.status}${provenance.problems.length > 0 ? ` (${provenance.problems.join("; ")})` : ""} and ${missing}`
     );
   } else if (rebuild?.status !== "ok") {
     reasons.push(`the rebuild failed: ${rebuild?.failure ?? "no rebuild result"}`);
