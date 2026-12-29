@@ -175,6 +175,48 @@ describe("runAction", () => {
     expect(io.issues).toEqual([]);
   });
 
+  it("checks a tarball in the workspace without asking a registry", async () => {
+    const check = vi.fn(async (_options: Parameters<ActionIo["check"]>[0]) =>
+      reportWith("matches-source", 0),
+    );
+    const { io, actionIo } = fakeIo(
+      {
+        tarball: "releaseproof-1.2.3.tgz",
+        repo: "https://github.com/ujjwalv01/releaseproof",
+        commit: sha,
+        registry: "https://registry.npmjs.org/",
+      },
+      check,
+    );
+    await runAction(actionIo);
+
+    const options = check.mock.calls[0]?.[0];
+    expect(options).toMatchObject({
+      tarballPath: path.join(actionIo.context.workspace, "releaseproof-1.2.3.tgz"),
+      repository: "https://github.com/ujjwalv01/releaseproof",
+      commit: sha,
+    });
+    // The checkout's package.json is not a cross-check, and the default registry is dropped.
+    expect(options?.spec).toBeUndefined();
+    expect(options?.stageId).toBeUndefined();
+    expect(options?.registry).toBeUndefined();
+    expect(io.failures).toEqual([]);
+    expect(io.outputs).toMatchObject({ verdict: "matches-source", "exit-code": "0" });
+  });
+
+  it("fails before any check when tarball and stage are both set", async () => {
+    const check = vi.fn(async () => reportWith("matches-source", 0));
+    const { io, actionIo } = fakeIo(
+      { tarball: "pkg.tgz", stage: "123e4567-e89b-12d3-a456-426614174000" },
+      check,
+    );
+    await runAction(actionIo);
+    expect(check).not.toHaveBeenCalled();
+    expect(io.failures).toEqual([
+      'Inputs "tarball" and "stage" cannot be combined: one check is about one tarball',
+    ]);
+  });
+
   it.each([
     ["matches-source", 0, "matches source 1.2.3", "brightgreen"],
     ["differs-from-source", 1, "differs from source 1.2.3", "red"],
