@@ -289,6 +289,48 @@ describe("file rules on crafted tarballs", () => {
     ).toEqual([]);
   });
 
+  it.each([
+    [".mcp.json", "MCP"],
+    [".devcontainer/devcontainer.json", "dev container"],
+    [".devcontainer.json", "dev container"],
+    [".gemini/settings.json", "AI coding tools"],
+    [".roo/rules/rules.md", "AI coding tools"],
+    [".roorules", "AI coding tools"],
+    [".clinerules", "AI coding tools"],
+    [".clinerules/01-rules.md", "AI coding tools"],
+    [".continue/config.yaml", "AI coding tools"],
+    [".kiro/steering/product.md", "AI coding tools"],
+    [".amazonq/rules/security.md", "AI coding tools"],
+    [".junie/guidelines.md", "AI coding tools"],
+    [".aider.conf.yml", "AI coding tools"],
+  ])("flags top-level tool config path %s with the right reason", (path, expectedReason) => {
+    const release = clean([{ path, content: "tool config fixture" }]);
+    const without = clean([{ path: "package.json", content: "{}" }]);
+    for (const [rebuild, severity] of [
+      [without, "high"],
+      [release, "medium"],
+      [undefined, "high"],
+    ] as const) {
+      const findings = runRules(ruleContext(release, rebuild)).filter(
+        (finding) => finding.id === "unexpected-path",
+      );
+      expect(findings).toHaveLength(1);
+      expect(findings[0]).toMatchObject({ severity, paths: [path] });
+      expect(findings[0]?.detail).toContain(expectedReason);
+    }
+  });
+
+  it("does not flag look-alike or nested MCP, dev container, or AI tool paths", () => {
+    const release = clean(
+      ["mcp.json", "docs/.mcp.json", ".devcontainers/x.json", ".geminirc", "src/.roo/notes.md"].map(
+        (path) => ({ path, content: "ordinary fixture" }),
+      ),
+    );
+    expect(
+      runRules(ruleContext(release, release)).filter((finding) => finding.id === "unexpected-path"),
+    ).toEqual([]);
+  });
+
   it("flags tarball problems as critical even when files match", () => {
     const release = readTarball(
       rawTar([
