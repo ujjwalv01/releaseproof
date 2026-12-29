@@ -104,6 +104,77 @@ describe("parseSpec", () => {
   });
 
   it.each([
+    "./pkg.tgz",
+    "../pkg",
+    "/tmp/pkg",
+    "C:\\pkg",
+    "file:../pkg.tgz",
+    "pkg-1.0.0.tgz",
+    "pkg-1.0.0.tar.gz",
+    "pkg@file:../pkg.tgz",
+  ])("names %j as a local file or folder", (input) => {
+    expect(() => parseSpec(input)).toThrow(/local file or folder.*--stage <id>/);
+  });
+
+  it.each([
+    "https://registry.npmjs.org/@scope/x/-/x-1.0.0.tgz",
+    "http://example.com/pkg.tgz",
+    "pkg@https://example.com/pkg.tgz",
+  ])("names %j as a URL, even when it ends in .tgz", (input) => {
+    expect(() => parseSpec(input)).toThrow(/is a URL; give the package name and exact version/);
+  });
+
+  it.each([
+    "git+ssh://git@github.com/user/repo.git",
+    "git+https://github.com/user/repo.git",
+    "git://github.com/user/repo.git",
+    "ssh://git@github.com/user/repo.git",
+    "github:user/repo",
+    "gitlab:user/repo",
+    "bitbucket:user/repo",
+    "git@github.com:user/repo.git",
+    "pkg@github:user/repo",
+  ])("names %j as a git dependency", (input) => {
+    expect(() => parseSpec(input)).toThrow(/git dependency.*published to an npm registry/);
+  });
+
+  it.each(["npm:alias@1.0.0", "npm:@scope/alias@1.0.0", "pkg@npm:alias@1.0.0"])(
+    "names %j as an npm: alias",
+    (input) => {
+      expect(() => parseSpec(input)).toThrow(/npm: alias; give the real package name/);
+    },
+  );
+
+  it.each([
+    "pkg@^1.2.3",
+    "pkg@~1.2",
+    "pkg@1.x",
+    "pkg@1",
+    "pkg@*",
+    "pkg@>=1 <2",
+    "pkg@1.2",
+    "pkg@1.2.x",
+    "pkg@<2",
+    "pkg@1.2.3 - 2.3.4",
+  ])("names %j as a version range", (input) => {
+    expect(() => parseSpec(input)).toThrow(/version range; give an exact version/);
+  });
+
+  it("still parses names that merely look like unsupported specs", () => {
+    expect(parseSpec("git@1.2.3").name).toBe("git");
+    expect(parseSpec("pkg.tgz@1.0.0").name).toBe("pkg.tgz");
+    expect(parseSpec("pkg@1.0.0-beta.tgz").version).toBe("1.0.0-beta.tgz");
+  });
+
+  it.each([
+    ["pkg@latest", 'Expected an exact version such as 1.2.3, got "latest"'],
+    ["pkg@1.2.3.4", 'Expected an exact version such as 1.2.3, got "1.2.3.4"'],
+    ["user/repo", 'Expected <name>@<version>, got "user/repo"'],
+  ])("keeps today's message for %j", (input, message) => {
+    expect(() => parseSpec(input)).toThrow(new ToolError(message));
+  });
+
+  it.each([
     ".hidden@1.0.0",
     "_Hidden@1.0.0",
     "..@1.0.0",
