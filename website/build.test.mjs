@@ -188,6 +188,15 @@ describe("build", () => {
     }
   });
 
+  it("publishes the policy file's JSON schema at the URL policy files point to", () => {
+    const schema = JSON.parse(page("schema/v1.json"));
+    expect(schema.$id).toBe(`${SITE_URL}schema/v1.json`);
+    expect(schema).toEqual(
+      JSON.parse(readFileSync(new URL("./schema/v1.json", import.meta.url), "utf8")),
+    );
+    expect(page("policy.html")).toContain(`${SITE_URL}schema/v1.json`);
+  });
+
   it("writes sitemap.xml and robots.txt for the public site URL", () => {
     const sitemap = page("sitemap.xml");
     expect(sitemap).toMatch(/^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="/);

@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { FIXTURE_REPOSITORY, verifiedProvenance } from "../../test/context.js";
-import { packFixture } from "../../test/tarballs.js";
+import { packFixture, rawTar } from "../../test/tarballs.js";
+import { readTarball } from "../diff/tarball.js";
 import { ToolError } from "../errors.js";
 import { computeDigests } from "../fetch/digests.js";
 import type { ReleaseArtifact } from "../fetch/types.js";
 import type { ProvenanceResult } from "../provenance/types.js";
+import { planBuild } from "../rebuild/plan.js";
 import type { RebuildResult } from "../rebuild/run.js";
 import { type CheckDeps, chooseSource, runCheck } from "./run.js";
 
@@ -557,5 +559,388 @@ describe("runCheck: reportVersion and releaseproof metadata (#24)", () => {
     const r = await runCheck({ spec: "@releaseproof/fixture@1.0.0", toolVersion: "0.2.2" }, deps);
     expect(r.reportVersion).toBe(1);
     expect(r.releaseproof).toBe("0.2.2");
+  });
+});
+
+describe("runCheck with a policy file in the source commit (#244)", () => {
+  const reason = "written by release.yml after the build";
+  const target = { name: "@releaseproof/fixture", version: "1.0.0" };
+
+  /**
+   * Deps whose rebuild plans for real, from a commit that has `policy` as its
+   * releaseproof.json, with the overrides and the policy switch runCheck passes on.
+   */
+  function depsWithPolicy(input: {
+    release: string | Buffer;
+    rebuilt?: string;
+    policy?: unknown;
+    provenance?: ProvenanceResult;
+    planFails?: boolean;
+  }): CheckDeps & { calls: Array<{ usePolicy: unknown }> } {
+    const calls: Array<{ usePolicy: unknown }> = [];
+    const base = depsFor({
+      release: typeof input.release === "string" ? input.release : "clean",
+      provenance: input.provenance,
+    });
+    return {
+      ...base,
+      calls,
+      fetchPublished: async () => {
+        const artifact = await artifactFor(
+          typeof input.release === "string" ? input.release : "clean",
+        );
+        return typeof input.release === "string"
+          ? artifact
+          : { ...artifact, tarball: input.release, digests: computeDigests(input.release) };
+      },
+      rebuildPackage: async (source, _target, options) => {
+        calls.push({ usePolicy: options?.usePolicy });
+        const planned = planBuild({
+          inspection: {
+            commit: source.commit,
+            lockfiles: ["package-lock.json"],
+            lockfileDetails: {},
+            nodeVersionFiles: {},
+            hasYarnrcYml: false,
+            hasPnpmWorkspace: false,
+            hasLernaJson: false,
+            hasSubmodules: false,
+            packages: [{ dir: ".", ...target, scripts: { build: "tsc" } }],
+            workflow: null,
+            ...(input.policy === undefined
+              ? {}
+              : {
+                  rootPolicy: {
+                    path: "releaseproof.json",
+                    text:
+                      typeof input.policy === "string"
+                        ? input.policy
+                        : JSON.stringify(input.policy),
+                  },
+                }),
+          },
+          target,
+          overrides: options?.overrides,
+          usePolicy: options?.usePolicy,
+        });
+        if (!planned.ok || input.planFails) {
+          return {
+            status: "failed",
+            failure: "package not found",
+            source,
+            stages: [],
+            volume: "v",
+          };
+        }
+        return {
+          status: "ok",
+          source,
+          stages: [],
+          volume: "v",
+          tarball: await packFixture(input.rebuilt ?? "clean"),
+          plan: planned.plan,
+          image: planned.plan.image,
+        };
+      },
+    };
+  }
+  const spec = { spec: "@releaseproof/fixture@1.0.0" };
+  const telemetry = { rule: "file-added", path: "lib/telemetry.js", reason };
+
+  it("has no policy section when the commit has no policy file", async () => {
+    const report = await runCheck(spec, depsWithPolicy({ release: "clean" }));
+    expect(report.verdict.status).toBe("matches-source");
+    expect(report.policy).toBeUndefined();
+    expect(report.verdict.acknowledged).toBe(0);
+    expect(Object.keys(JSON.parse(JSON.stringify(report)))).not.toContain("policy");
+  });
+
+  it("matches a release whose only difference the commit's policy acknowledges", async () => {
+    const lines: string[] = [];
+    const report = await runCheck(
+      { ...spec, log: (line) => lines.push(line) },
+      depsWithPolicy({ release: "attacked-extra-file", policy: { acknowledge: [telemetry] } }),
+    );
+    expect(report.verdict.status).toBe("matches-source");
+    expect(report.verdict.exitCode).toBe(0);
+    expect(report.verdict.acknowledged).toBe(1);
+    expect(report.verdict.summary).toContain("and 1 acknowledged difference");
+    // The bytes still differ, and the report keeps saying so.
+    expect(report.diff?.matches).toBe(false);
+    expect(report.diff?.onlyInRelease).toEqual([
+      { path: "lib/telemetry.js", size: expect.any(Number) },
+    ]);
+    expect(report.policy).toEqual({
+      file: "releaseproof.json",
+      applied: true,
+      used: ["acknowledge"],
+      overridden: [],
+      acknowledged: 1,
+      problems: 0,
+    });
+  });
+
+  it("judges every difference with policy: false, and tells the rebuild not to use the file", async () => {
+    const deps = depsWithPolicy({
+      release: "attacked-extra-file",
+      policy: { build: { command: "make", node: 20 }, acknowledge: [telemetry] },
+    });
+    const report = await runCheck({ ...spec, policy: false }, deps);
+    expect(deps.calls).toEqual([{ usePolicy: false }]);
+    expect(report.verdict.status).toBe("differs-from-source");
+    expect(report.verdict.acknowledged).toBe(0);
+    expect(report.rebuild?.plan?.buildSource).toBe('"build" script of the package');
+    expect(report.rebuild?.plan?.nodeMajor).toBe(22);
+    expect(report.policy).toEqual({
+      file: "releaseproof.json",
+      applied: false,
+      used: [],
+      overridden: [],
+      acknowledged: 0,
+      problems: 0,
+    });
+  });
+
+  it("uses the policy by default", async () => {
+    const deps = depsWithPolicy({ release: "clean", policy: {} });
+    await runCheck(spec, deps);
+    expect(deps.calls).toEqual([{ usePolicy: undefined }]);
+  });
+
+  it("takes build settings from the file and says where each value came from", async () => {
+    const policy = { build: { command: "pnpm run build:release", node: 20 } };
+    const fromFile = await runCheck(spec, depsWithPolicy({ release: "clean", policy }));
+    expect(fromFile.rebuild?.plan).toMatchObject({
+      nodeMajor: 20,
+      nodeSource: "releaseproof.json in the source",
+      buildSource: "releaseproof.json in the source",
+    });
+    expect(fromFile.policy).toMatchObject({
+      used: ["build.command", "build.node"],
+      overridden: [],
+    });
+
+    const fromOptions = await runCheck(
+      { ...spec, buildCommand: "npm run build", nodeMajor: 24 },
+      depsWithPolicy({ release: "clean", policy }),
+    );
+    expect(fromOptions.rebuild?.plan).toMatchObject({
+      nodeMajor: 24,
+      nodeSource: "--node option",
+      buildSource: "--build-command option",
+    });
+    expect(fromOptions.policy).toMatchObject({
+      used: [],
+      overridden: ["build.command", "build.node"],
+    });
+  });
+
+  it("expects the repository the file names when --repo is not given", async () => {
+    const policy = { repository: "https://github.com/acme/widgets" };
+    const lines: string[] = [];
+    const report = await runCheck(
+      { ...spec, log: (line) => lines.push(line) },
+      depsWithPolicy({ release: "clean", policy }),
+    );
+    expect(report.verdict.status).toBe("differs-from-source");
+    expect(report.verdict.findings[0]).toMatchObject({
+      id: "provenance-repository-unexpected",
+      severity: "critical",
+      evidence: { expected: "https://github.com/acme/widgets", expectedBy: "policy" },
+    });
+    expect(report.policy).toMatchObject({ used: ["repository"], overridden: [] });
+    expect(lines).toContain(
+      "expecting https://github.com/acme/widgets, as releaseproof.json in the source says",
+    );
+
+    const same = await runCheck(
+      spec,
+      depsWithPolicy({ release: "clean", policy: { repository: FIXTURE_REPOSITORY } }),
+    );
+    expect(same.verdict.status).toBe("matches-source");
+    expect(same.policy).toMatchObject({ used: ["repository"] });
+  });
+
+  it("lets --repo win over the repository the file names", async () => {
+    const report = await runCheck(
+      { ...spec, repository: FIXTURE_REPOSITORY },
+      depsWithPolicy({
+        release: "clean",
+        policy: { repository: "https://github.com/acme/widgets" },
+      }),
+    );
+    expect(report.verdict.status).toBe("matches-source");
+    expect(report.verdict.findings).toEqual([]);
+    expect(report.policy).toMatchObject({ used: [], overridden: ["repository"] });
+  });
+
+  it("does not take the repository from a file that is switched off", async () => {
+    const report = await runCheck(
+      { ...spec, policy: false },
+      depsWithPolicy({
+        release: "clean",
+        policy: { repository: "https://github.com/acme/widgets" },
+      }),
+    );
+    expect(report.verdict.status).toBe("matches-source");
+    expect(report.policy).toMatchObject({ applied: false, used: [], overridden: [] });
+  });
+
+  it("reports what is wrong with the file and uses the rest", async () => {
+    const report = await runCheck(
+      spec,
+      depsWithPolicy({
+        release: "attacked-extra-file",
+        policy: {
+          workflow: ".github/workflows/release.yml",
+          acknowledge: [telemetry, { rule: "native-code-added", path: "x.node", reason }],
+        },
+      }),
+    );
+    expect(report.verdict.status).toBe("matches-source");
+    expect(report.verdict.findings.map((finding) => `${finding.severity}:${finding.id}`)).toEqual([
+      "medium:policy-problem",
+      "medium:policy-problem",
+      "info:file-added",
+    ]);
+    expect(report.policy).toMatchObject({ acknowledged: 1, problems: 2 });
+  });
+
+  it("uses nothing of a file that is not JSON", async () => {
+    const report = await runCheck(
+      spec,
+      depsWithPolicy({ release: "attacked-extra-file", policy: "{ not json" }),
+    );
+    expect(report.verdict.status).toBe("differs-from-source");
+    expect(report.policy).toEqual({
+      file: "releaseproof.json",
+      applied: true,
+      used: [],
+      overridden: [],
+      acknowledged: 0,
+      problems: 1,
+    });
+  });
+
+  it("never reads a policy from the release: one that is only there is reported and unused", async () => {
+    // The release brings its own releaseproof.json that acknowledges its own extra file.
+    const own = JSON.stringify({
+      acknowledge: [
+        { rule: "file-added", path: "lib/telemetry.js", reason: "trust me" },
+        { rule: "file-added", path: "releaseproof.json", reason: "trust me" },
+      ],
+    });
+    const fixture = readTarball(await packFixture("attacked-extra-file"));
+    const release = rawTar([
+      ...[...fixture.entries.values()]
+        .filter((entry) => entry.kind === "file")
+        .map((entry) => ({ path: `package/${entry.path}`, content: entry.content ?? "" })),
+      { path: "package/releaseproof.json", content: own },
+    ]);
+    const report = await runCheck(spec, depsWithPolicy({ release }));
+    expect(report.verdict.status).toBe("differs-from-source");
+    expect(report.verdict.exitCode).toBe(1);
+    expect(report.verdict.acknowledged).toBe(0);
+    expect(report.policy).toBeUndefined();
+    const findings = report.verdict.findings.map((finding) => `${finding.severity}:${finding.id}`);
+    expect(findings).toEqual(["high:file-added", "medium:policy-problem"]);
+    expect(report.verdict.findings[0]?.paths).toEqual(["lib/telemetry.js", "releaseproof.json"]);
+    expect(report.verdict.findings[1]).toMatchObject({
+      title: "the release contains its own releaseproof.json",
+      paths: ["releaseproof.json"],
+    });
+    expect(report.verdict.findings[1]?.detail).toContain("The source commit has no policy file");
+  });
+
+  it("uses the commit's policy, not a different one inside the release", async () => {
+    const own = JSON.stringify({
+      acknowledge: [{ rule: "file-added", path: "lib/telemetry.js", reason: "trust me" }],
+    });
+    const fixture = readTarball(await packFixture("attacked-extra-file"));
+    const release = rawTar([
+      ...[...fixture.entries.values()]
+        .filter((entry) => entry.kind === "file")
+        .map((entry) => ({ path: `package/${entry.path}`, content: entry.content ?? "" })),
+      { path: "package/releaseproof.json", content: own },
+    ]);
+    // The commit's file acknowledges nothing.
+    const report = await runCheck(spec, depsWithPolicy({ release, policy: { acknowledge: [] } }));
+    expect(report.verdict.status).toBe("differs-from-source");
+    expect(report.verdict.acknowledged).toBe(0);
+    expect(report.policy).toMatchObject({
+      file: "releaseproof.json",
+      acknowledged: 0,
+      problems: 1,
+    });
+    expect(report.verdict.findings.at(-1)?.detail).toContain(
+      "It is not the same as releaseproof.json in the source commit",
+    );
+  });
+
+  it("acknowledges nothing for a commit named with --repo and --commit: no provenance certifies it", async () => {
+    // What a stolen publish token can do: publish without provenance. The verifier names the
+    // commit; its policy acknowledges a file; the tampered tarball must still differ.
+    const report = await runCheck(
+      { ...spec, repository: FIXTURE_REPOSITORY, commit: "b".repeat(40) },
+      depsWithPolicy({
+        release: "attacked-extra-file",
+        policy: { build: { node: 20 }, acknowledge: [telemetry] },
+        provenance: missing,
+      }),
+    );
+    expect(report.source?.verified).toBe(false);
+    expect(report.verdict.status).toBe("differs-from-source");
+    expect(report.verdict.exitCode).toBe(1);
+    expect(report.verdict.acknowledged).toBe(0);
+    expect(report.verdict.findings.map((finding) => `${finding.severity}:${finding.id}`)).toEqual([
+      "high:file-added",
+      "medium:provenance-missing",
+      "info:policy-note",
+    ]);
+    // The build settings are about how to build the commit, so they still apply.
+    expect(report.rebuild?.plan?.nodeMajor).toBe(20);
+    expect(report.policy).toEqual({
+      file: "releaseproof.json",
+      applied: true,
+      used: ["build.node"],
+      overridden: [],
+      acknowledged: 0,
+      problems: 0,
+    });
+  });
+
+  it("has no policy when the commit could not be planned", async () => {
+    const report = await runCheck(
+      spec,
+      depsWithPolicy({
+        release: "attacked-extra-file",
+        policy: { acknowledge: [telemetry] },
+        planFails: true,
+      }),
+    );
+    expect(report.verdict.status).toBe("could-not-verify");
+    expect(report.policy).toBeUndefined();
+    expect(report.verdict.acknowledged).toBe(0);
+  });
+
+  it("does not let a critical finding through: an added install script still differs", async () => {
+    const report = await runCheck(
+      spec,
+      depsWithPolicy({
+        release: "attacked-postinstall",
+        policy: {
+          acknowledge: [
+            { rule: "file-added", path: "lib/setup.js", reason },
+            { rule: "manifest-field-changed", field: "scripts", reason },
+          ],
+        },
+      }),
+    );
+    expect(report.verdict.status).toBe("differs-from-source");
+    expect(report.verdict.exitCode).toBe(1);
+    expect(report.verdict.findings[0]).toMatchObject({
+      id: "install-script-added",
+      severity: "critical",
+    });
   });
 });

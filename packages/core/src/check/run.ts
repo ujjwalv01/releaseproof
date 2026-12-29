@@ -34,6 +34,11 @@ export interface CheckOptions {
   image?: string | undefined;
   nodeMajor?: number | undefined;
   buildCommand?: string | undefined;
+  /**
+   * Use `releaseproof.json` from the source commit: its build settings, the repository it
+   * names, and the differences it acknowledges. Defaults to true; false is `--no-policy`.
+   */
+  policy?: boolean | undefined;
   /** Use the cached Sigstore trust root without refreshing it. */
   offline?: boolean | undefined;
   /**
@@ -99,6 +104,28 @@ export interface DiffReport {
   problems: { release: string[]; rebuild: string[] };
 }
 
+/** The source commit's policy file and what the check took from it. */
+export interface PolicyReport {
+  /** Path of the file in the source commit. */
+  file: string;
+  /** False with `--no-policy`: the file was found and nothing in it was used. */
+  applied: boolean;
+  /** Settings taken from the file: "repository", "build.command", "build.node", "acknowledge". */
+  used: string[];
+  /** Settings the file has that an option replaced. */
+  overridden: string[];
+  /** Findings the file acknowledged. */
+  acknowledged: number;
+  /** `policy-problem` findings about the file. */
+  problems: number;
+}
+
+const POLICY_SETTINGS = ["repository", "build.command", "build.node", "acknowledge"];
+
+function inSettingsOrder(settings: string[]): string[] {
+  return POLICY_SETTINGS.filter((setting) => settings.includes(setting));
+}
+
 /** Schema version of the JSON report; bumped only when its shape changes incompatibly. */
 export const REPORT_VERSION = 1;
 
@@ -117,6 +144,8 @@ export interface CheckReport {
   provenance: ProvenanceResult;
   source: SourceRef | undefined;
   rebuild: RebuildReport | undefined;
+  /** Undefined when the source commit has no policy file, or no commit was inspected. */
+  policy?: PolicyReport | undefined;
   diff: DiffReport | undefined;
   verdict: Verdict;
   durationMs: number;
@@ -339,6 +368,7 @@ export async function runCheck(
           nodeMajor: options.nodeMajor,
           buildCommand: options.buildCommand,
         },
+        usePolicy: options.policy,
         keepVolume: options.keepVolume,
         timeouts: options.timeouts,
         memory: options.memory,
@@ -359,6 +389,14 @@ export async function runCheck(
     log("no source to rebuild from");
   }
 
+  // The policy comes from the commit that was planned for the rebuild, and from nowhere
+  // else. Without a plan there is no policy, whatever the release itself contains.
+  const planned = rebuild?.plan?.policy;
+  const policyRepository =
+    options.repository === undefined && planned?.applied ? planned.policy.repository : undefined;
+  if (policyRepository !== undefined) {
+    log(`expecting ${policyRepository}, as ${planned?.file} in the source says`);
+  }
   const verdict = buildVerdict({
     artifact,
     provenance,
@@ -367,8 +405,40 @@ export async function runCheck(
     release,
     rebuilt,
     diff,
-    expectations: { repository: options.repository },
+    expectations: {
+      repository: options.repository ?? policyRepository,
+      ...(policyRepository !== undefined ? { repositoryFrom: "policy" as const } : {}),
+    },
+    policy: rebuild?.plan
+      ? {
+          file: planned?.file,
+          applied: planned?.applied ?? options.policy !== false,
+          certified: source?.verified === true,
+          text: planned?.text,
+          problems: planned?.problems ?? [],
+          acknowledge: planned?.policy.acknowledge ?? [],
+        }
+      : undefined,
   });
+  const policy: PolicyReport | undefined = planned
+    ? {
+        file: planned.file,
+        applied: planned.applied,
+        used: inSettingsOrder([
+          ...planned.used,
+          ...(policyRepository !== undefined ? ["repository"] : []),
+          ...((verdict.acknowledged ?? 0) > 0 ? ["acknowledge"] : []),
+        ]),
+        overridden: inSettingsOrder([
+          ...planned.overridden,
+          ...(options.repository !== undefined && planned.policy.repository !== undefined
+            ? ["repository"]
+            : []),
+        ]),
+        acknowledged: verdict.acknowledged ?? 0,
+        problems: verdict.findings.filter((finding) => finding.id === "policy-problem").length,
+      }
+    : undefined;
 
   return {
     reportVersion: REPORT_VERSION,
@@ -384,6 +454,7 @@ export async function runCheck(
     provenance,
     source,
     rebuild: rebuild ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume) : undefined,
+    policy,
     diff: diff ? diffReport(diff) : undefined,
     verdict,
     durationMs: Date.now() - started,

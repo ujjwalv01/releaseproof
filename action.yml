@@ -19,6 +19,10 @@ inputs:
     description: Look up a staged version's provenance in the Rekor transparency log (sends the tarball SHA-512 to Rekor). Only has effect with stage.
     required: false
     default: "true"
+  policy:
+    description: Use releaseproof.json from the source commit (build settings and acknowledged differences). Set to "false" to ignore it and judge every difference.
+    required: false
+    default: "true"
   repo:
     description: Repository the release must have been built from. Any other repository is a critical finding.
     required: false

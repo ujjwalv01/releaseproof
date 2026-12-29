@@ -23,6 +23,7 @@ field marked "optional" below as possibly absent.
 | `provenance` | object | The result of verifying the Sigstore provenance. |
 | `source` | object, optional | Where the rebuild was made from. Absent when there was nothing to rebuild from. |
 | `rebuild` | object, optional | The rebuild log. Absent when there was no source. |
+| `policy` | object, optional | The [policy file](./policy.md) of the source commit and what was taken from it. Absent when the commit has none, or when no commit was inspected. |
 | `diff` | object, optional | The comparison of release and rebuild. Absent unless the rebuild succeeded. |
 | `verdict` | object | The decision. Read this first. |
 | `durationMs` | number | Wall-clock time of the whole check, in milliseconds. |
@@ -48,10 +49,11 @@ field marked "optional" below as possibly absent.
 | `reasons` | string[] | Why the status is what it is, most important first. |
 | `findings` | object[] | Rule findings, most severe first. See below. |
 | `counts` | object | Number of findings per severity: `critical`, `high`, `medium`, `low`, `info`. |
+| `acknowledged` | number | Findings that the source's [policy file](./policy.md) acknowledged. They are in `findings` with severity `info`. `0` when there is no policy file or `--no-policy` was given. |
 
 | `status` | `exitCode` | Meaning |
 | --- | --- | --- |
-| `matches-source` | `0` | Rebuilt from the source and byte-identical, with no `critical` or `high` finding. |
+| `matches-source` | `0` | Rebuilt from the source and byte-identical, with no `critical` or `high` finding. Differences that the source's policy file acknowledges do not count: check that `acknowledged` is `0` if you want none. |
 | `differs-from-source` | `1` | Something an approver must look at: a file differs, or there is a `critical` or `high` finding. |
 | `could-not-verify` | `2` | No verdict is possible (no source, failed rebuild, unreadable tarball). Never read this as "safe". |
 
@@ -68,6 +70,7 @@ Each entry of `findings`:
 | `detail` | string | Plain-English explanation of what was seen and why it matters. |
 | `paths` | string[], optional | Package paths involved, when the finding is about files. |
 | `evidence` | object, optional | Structured details (patches, old and new values). The keys depend on the rule. |
+| `acknowledged` | object, optional | Present when the source's policy file acknowledged the finding: `severity` (what the finding was before it became `info`) and `reasons` (the policy's reason for each path or field). |
 
 ### `provenance`
 
@@ -113,7 +116,7 @@ Only `verified` provenance can contribute to a `matches-source` verdict.
 | `image` | string, optional | Docker image used. |
 | `imageDigest` | string, optional | Full digest of that image. |
 | `toolVersion` | string, optional | Package manager version used, for example `npm 10.9.9`. |
-| `plan` | object, optional | The build plan: `packageDir`, `manager`, `nodeMajor`, `nodeSource`, `buildSource` and `warnings` (string[]). |
+| `plan` | object, optional | The build plan: `packageDir`, `manager`, `nodeMajor`, `nodeSource`, `buildSource` and `warnings` (string[]). `nodeSource` and `buildSource` say where the value came from: an option, the source's policy file, or what was detected. |
 | `stages` | object[] | One entry per container stage. See below. |
 | `durationMs` | number | Time spent rebuilding, in milliseconds. |
 | `volume` | string, optional | Docker volume kept when `--keep-volume` was passed; absent otherwise. |
@@ -122,11 +125,22 @@ Each entry of `stages`: `stage` (`init`, `clone`, `install`, `build` or `export`
 `network` (`bridge` or `none`), `exitCode` (number or `null`), `timedOut` (boolean),
 `durationMs` and `output` (the last part of the stage's output).
 
+### `policy`
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `file` | string | Path of `releaseproof.json` in the source commit: next to the package's `package.json`, else at the repository root. |
+| `applied` | boolean | `false` when `--no-policy` was given: the file was found and nothing in it was used. |
+| `used` | string[] | What was taken from the file: `repository`, `build.command`, `build.node`, `acknowledge`. |
+| `overridden` | string[] | Settings the file has that an option replaced: `repository` (`--repo`), `build.command` (`--build-command`), `build.node` (`--node`). |
+| `acknowledged` | number | Findings the file acknowledged. The same number as `verdict.acknowledged`. |
+| `problems` | number | `policy-problem` findings in `verdict.findings`. |
+
 ### `diff`
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `matches` | boolean | `true` only when nothing differs and neither archive had problems. |
+| `matches` | boolean | `true` only when nothing differs and neither archive had problems. It is about bytes: an acknowledged difference still makes it `false`. |
 | `identical` | number | Count of files that are identical. |
 | `changed` | object[] | Files present in both but different. See below. |
 | `onlyInRelease` | object[] | Files in the release but not in the rebuild: `{ path, size }`. |

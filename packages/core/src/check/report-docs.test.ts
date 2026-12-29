@@ -3,10 +3,20 @@ import { describe, expect, it } from "vitest";
 import { verifiedProvenance } from "../../test/context.js";
 import { packFixture } from "../../test/tarballs.js";
 import { computeDigests } from "../fetch/digests.js";
+import { planBuild } from "../rebuild/plan.js";
 import { type CheckDeps, type CheckReport, runCheck } from "./run.js";
 
 const doc = new URL("../../../../docs/json-report.md", import.meta.url);
-const sections = ["top-level", "package", "provenance", "source", "rebuild", "diff", "verdict"];
+const sections = [
+  "top-level",
+  "package",
+  "provenance",
+  "source",
+  "rebuild",
+  "policy",
+  "diff",
+  "verdict",
+];
 
 /** Only the first Field table under each report heading, not status/entry tables or examples. */
 function documentedFields(markdown: string): Map<string, Set<string>> {
@@ -46,6 +56,29 @@ function assertDocumented(fields: Map<string, string[]>, markdown: string): void
   expect(missing, `fields missing from docs/json-report.md: ${missing.join(", ")}`).toEqual([]);
 }
 
+function samplePlan(commit: string) {
+  const planned = planBuild({
+    inspection: {
+      commit,
+      lockfiles: ["package-lock.json"],
+      lockfileDetails: {},
+      nodeVersionFiles: {},
+      hasYarnrcYml: false,
+      hasPnpmWorkspace: false,
+      hasLernaJson: false,
+      hasSubmodules: false,
+      packages: [{ dir: ".", name: "@releaseproof/fixture", version: "1.0.0" }],
+      workflow: null,
+      rootPolicy: { path: "releaseproof.json", text: '{"build":{"node":22}}' },
+    },
+    target: { name: "@releaseproof/fixture", version: "1.0.0" },
+  });
+  if (!planned.ok) {
+    throw new Error(planned.reason);
+  }
+  return planned.plan;
+}
+
 describe("docs/json-report.md", () => {
   it("documents every field in a full runCheck report under its own heading", async () => {
     const tarball = await packFixture("attacked-postinstall");
@@ -77,6 +110,8 @@ describe("docs/json-report.md", () => {
         tarball: await packFixture("clean"),
         image: "node:22-bookworm",
         toolVersion: "npm 10.9.9",
+        // A commit with a policy file, so that the report has its `policy` section.
+        plan: samplePlan(source.commit),
       }),
     };
     const report = await runCheck({ spec: "@releaseproof/fixture@1.0.0" }, deps);
@@ -90,6 +125,8 @@ describe("docs/json-report.md", () => {
       fields.set(section, Object.keys(object as object));
     }
     assertDocumented(fields, readFileSync(doc, "utf8"));
+    // The fields a finding gains when the policy acknowledges it.
+    expect(readFileSync(doc, "utf8")).toMatch(/^\| `acknowledged` \| object, optional \|/m);
   });
 
   it("ignores other columns, later tables, prose, examples and unrelated headings", () => {

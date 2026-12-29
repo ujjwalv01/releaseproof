@@ -334,3 +334,65 @@ describe("parseInspection", () => {
     },
   );
 });
+
+describe("parseInspection: policy files (#244)", () => {
+  it("has none when the clone stage reports none", () => {
+    const parsed = inspection();
+    expect(parsed.rootPolicy).toBeUndefined();
+    expect(parsed.packages[0]?.policy).toBeUndefined();
+    expect(Object.keys(parsed)).not.toContain("rootPolicy");
+  });
+
+  it("keeps the text and names the path from the package directory, not from the report", () => {
+    const parsed = inspection({
+      rootPolicy: { text: "{}", path: "../../etc/passwd" },
+      packages: [
+        { dir: ".", ...target, policy: { text: "{}" } },
+        { dir: "packages/a", name: "a", policy: { text: '{"build":{}}', path: "/x" } },
+      ],
+    });
+    expect(parsed.rootPolicy).toEqual({ path: "releaseproof.json", text: "{}" });
+    expect(parsed.packages[0]?.policy).toEqual({ path: "releaseproof.json", text: "{}" });
+    expect(parsed.packages[1]?.policy).toEqual({
+      path: "packages/a/releaseproof.json",
+      text: '{"build":{}}',
+    });
+  });
+
+  it.each([
+    ["not-a-file", "is not a regular file and was not read"],
+    ["too-large", "is larger than 64 KiB and was not read"],
+    ["too-many", "was not read: the policy files in this repository are too large together"],
+    ["unreadable", "could not be read"],
+    ["constructor", "could not be read"],
+    ["__proto__", "could not be read"],
+    ["\u001b[31m anything the container prints", "could not be read"],
+  ])("turns the problem code %j into its own wording", (code, problem) => {
+    expect(inspection({ rootPolicy: { problem: code } }).rootPolicy).toEqual({
+      path: "releaseproof.json",
+      problem,
+    });
+  });
+
+  it("does not trust the size check of the clone stage", () => {
+    const parsed = inspection({ rootPolicy: { text: "x".repeat(64 * 1024 + 1) } });
+    expect(parsed.rootPolicy).toEqual({
+      path: "releaseproof.json",
+      problem: "is larger than 64 KiB and was not read",
+    });
+  });
+
+  it.each([null, false, 5, "text", []])("ignores a policy entry that is %j", (value) => {
+    expect(inspection({ rootPolicy: value }).rootPolicy).toBeUndefined();
+  });
+
+  it.each([{}, { text: 5 }, { text: null, problem: 7 }])(
+    "reads %j as a file that could not be read",
+    (value) => {
+      expect(inspection({ rootPolicy: value }).rootPolicy).toEqual({
+        path: "releaseproof.json",
+        problem: "could not be read",
+      });
+    },
+  );
+});

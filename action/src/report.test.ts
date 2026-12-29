@@ -151,6 +151,24 @@ describe("renderMarkdown", () => {
     expect(value.verdict.findings).toEqual(original);
   });
 
+  it("says which findings the source's policy file acknowledged", () => {
+    const acknowledged = (id: string): Finding => ({
+      ...finding(id, "info"),
+      acknowledged: { severity: "high", reasons: { "a.js": "known" } },
+    });
+    const value = withFindings([
+      acknowledged("file-added"),
+      acknowledged("dependency-added"),
+      finding("dependency-added", "high"),
+      finding("rebuild-note", "info"),
+    ]);
+    expect(renderMarkdown(value, "report").match(/^- .*$/gm)).toEqual([
+      `- **high** [\`dependency-added\`](${RULES_URL}#dependency-added) (2) 1 acknowledged by the source's policy file`,
+      `- **info** [\`file-added\`](${RULES_URL}#file-added) acknowledged by the source's policy file`,
+      `- **info** [\`rebuild-note\`](${RULES_URL}#rebuild-note)`,
+    ]);
+  });
+
   it("links a non-kebab-case finding id to the rules page without an anchor", () => {
     const md = renderMarkdown(
       withFindings([

@@ -1,3 +1,8 @@
+import { MAX_POLICY_BYTES, POLICY_FILE } from "../policy/policy.js";
+
+/** A `releaseproof.json` found in the commit: its text, or why it was not read. */
+export type PolicyFile = { path: string; text: string } | { path: string; problem: string };
+
 /**
  * What the clone stage reports back about the repository. Produced inside the container
  * by reading files only (no repository code runs); parsed here without trusting it.
@@ -16,6 +21,8 @@ export interface PackageInfo {
   hasWorkspaces?: boolean | undefined;
   /** Lockfiles next to this package.json (Lerna-style repos install per package). */
   lockfiles?: string[] | undefined;
+  /** `releaseproof.json` next to this package.json, when the commit tracks one. */
+  policy?: PolicyFile | undefined;
 }
 
 export interface RepoInspection {
@@ -38,6 +45,8 @@ export interface RepoInspection {
   packages: PackageInfo[];
   /** Text of the release workflow file, when a path was known and the file exists. */
   workflow: string | null;
+  /** `releaseproof.json` at the repository root, when the commit tracks one. */
+  rootPolicy?: PolicyFile | undefined;
 }
 
 export class InspectionError extends Error {
@@ -65,6 +74,28 @@ function stringRecord(value: unknown): Record<string, string> | undefined {
   return out;
 }
 
+/** Why the clone stage did not copy a policy file. Its own wording is never printed. */
+const POLICY_FILE_PROBLEMS = new Map([
+  ["not-a-file", "is not a regular file and was not read"],
+  ["too-large", `is larger than ${MAX_POLICY_BYTES / 1024} KiB and was not read`],
+  ["too-many", "was not read: the policy files in this repository are too large together"],
+]);
+const POLICY_FILE_UNREADABLE = "could not be read";
+
+function parsePolicyFile(value: unknown, dir: string): PolicyFile | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const path = dir === "." ? POLICY_FILE : `${dir}/${POLICY_FILE}`;
+  if (typeof value.text === "string") {
+    return Buffer.byteLength(value.text, "utf8") > MAX_POLICY_BYTES
+      ? { path, problem: POLICY_FILE_PROBLEMS.get("too-large") ?? POLICY_FILE_UNREADABLE }
+      : { path, text: value.text };
+  }
+  const code = typeof value.problem === "string" ? value.problem : "";
+  return { path, problem: POLICY_FILE_PROBLEMS.get(code) ?? POLICY_FILE_UNREADABLE };
+}
+
 function parsePackage(value: unknown): PackageInfo {
   if (!isRecord(value) || typeof value.dir !== "string") {
     throw new InspectionError("package entry is malformed");
@@ -75,6 +106,7 @@ function parsePackage(value: unknown): PackageInfo {
   if (value.dir.startsWith("/") || value.dir.split("/").includes("..")) {
     throw new InspectionError(`package directory "${value.dir}" is not inside the repository`);
   }
+  const policy = parsePolicyFile(value.policy, value.dir);
   const publishConfig = isRecord(value.publishConfig) ? value.publishConfig : undefined;
   if (typeof publishConfig?.directory === "string" && publishConfig.directory.includes("\0")) {
     throw new InspectionError("publishConfig.directory contains NUL");
@@ -93,6 +125,7 @@ function parsePackage(value: unknown): PackageInfo {
     lockfiles: Array.isArray(value.lockfiles)
       ? value.lockfiles.filter((entry): entry is string => typeof entry === "string")
       : undefined,
+    ...(policy ? { policy } : {}),
   };
 }
 
@@ -108,6 +141,7 @@ export function parseInspection(json: unknown): RepoInspection {
     throw new InspectionError("inspection has no packages list");
   }
   const details = isRecord(json.lockfileDetails) ? json.lockfileDetails : {};
+  const rootPolicy = parsePolicyFile(json.rootPolicy, ".");
   return {
     commit: json.commit,
     lockfiles: Array.isArray(json.lockfiles)
@@ -125,5 +159,6 @@ export function parseInspection(json: unknown): RepoInspection {
     hasSubmodules: json.hasSubmodules === true,
     packages: json.packages.map(parsePackage),
     workflow: typeof json.workflow === "string" ? json.workflow : null,
+    ...(rootPolicy ? { rootPolicy } : {}),
   };
 }

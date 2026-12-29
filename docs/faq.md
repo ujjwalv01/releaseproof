@@ -348,6 +348,11 @@ difference is a difference until someone explains it.
 3. If you believe the build is reproducible and releaseproof is wrong, open an issue with the
    command you ran, the package and version, and the `--json` report, so the cause can be
    handled in the rebuild instead of ignored.
+4. If it is your package and the difference is known and reviewed (a file your release
+   workflow writes after the build, a field `npm publish` adds), record it in the source
+   repository's [policy file](policy.md) with a reason. It then stays in the report as an
+   acknowledged finding and no longer changes the verdict. A critical finding can never be
+   acknowledged, and a release without verified provenance gets no acknowledgements.
 
 If you think you found a way to make releaseproof report MATCHES SOURCE for a tampered
 package, do not open a public issue; follow [SECURITY.md](../SECURITY.md).

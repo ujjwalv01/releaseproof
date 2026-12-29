@@ -65,12 +65,21 @@ export function provenanceRules(context: RuleContext): Finding[] {
     const certified = normalizeGithubRepository(source.repository);
     const expected = normalizeGithubRepository(context.expectations.repository);
     if (context.expectations.repository && certified !== expected) {
+      const fromPolicy = context.expectations.repositoryFrom === "policy";
       findings.push({
         id: "provenance-repository-unexpected",
         severity: "critical",
-        title: `built from ${source.repository}, not the repository you expected`,
-        detail: `You expected ${context.expectations.repository}. A release built from another repository is not your release.`,
-        evidence: { certified: source.repository, expected: context.expectations.repository },
+        title: fromPolicy
+          ? `built from ${source.repository}, not the repository its own policy file names`
+          : `built from ${source.repository}, not the repository you expected`,
+        detail: fromPolicy
+          ? `${context.policy?.file ?? "The policy file"} in the source commit says releases are built from ${context.expectations.repository}. This one was built somewhere else: by a fork that kept the file, or by someone passing it off as that project's release.`
+          : `You expected ${context.expectations.repository}. A release built from another repository is not your release.`,
+        evidence: {
+          certified: source.repository,
+          expected: context.expectations.repository,
+          ...(fromPolicy ? { expectedBy: "policy" } : {}),
+        },
       });
     }
     const manifest = normalizeGithubRepository(context.manifestRepository);

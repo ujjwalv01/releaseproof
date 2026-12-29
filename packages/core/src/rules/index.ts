@@ -1,5 +1,6 @@
 import { fileRules } from "./files.js";
 import { manifestRules } from "./manifest.js";
+import { policyRules } from "./policy.js";
 import { provenanceRules } from "./provenance.js";
 import { type Finding, type Rule, type RuleContext, sortFindings } from "./types.js";
 
@@ -26,16 +27,24 @@ function sourceRules(context: RuleContext): Finding[] {
   });
 }
 
-export const ALL_RULES: Rule[] = [provenanceRules, manifestRules, fileRules, sourceRules];
+export const ALL_RULES: Rule[] = [
+  provenanceRules,
+  manifestRules,
+  fileRules,
+  sourceRules,
+  policyRules,
+];
 
 /** Runs every rule and returns the findings, most severe first. Pure and deterministic. */
 export function runRules(context: RuleContext, rules: Rule[] = ALL_RULES): Finding[] {
   return sortFindings(rules.flatMap((rule) => rule(context)));
 }
 
+export * from "./acknowledge.js";
 export * from "./code.js";
 export * from "./files.js";
 export * from "./manifest.js";
+export * from "./policy.js";
 export * from "./provenance.js";
 export * from "./repository.js";
 export * from "./types.js";

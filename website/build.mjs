@@ -35,6 +35,7 @@ export const PAGES = [
   { source: "docs/faq.md", output: "faq.html", label: "FAQ" },
   { source: "docs/troubleshooting.md", output: "troubleshooting.html", label: "Troubleshooting" },
   { source: "docs/rules.md", output: "rules.html", label: "Rules" },
+  { source: "docs/policy.md", output: "policy.html", label: "Policy file" },
   { source: "docs/json-report.md", output: "json-report.html", label: "JSON report" },
   {
     source: "docs/real-world-results.md",
@@ -470,7 +471,12 @@ export function build({
     const body = page.output === "index.html" ? decorateHome(rendered) : rendered;
     html.set(page.output, renderPage({ page, body, site, headings }));
   }
-  const assets = ["style.css", ...readdirSync(path.join(HERE, "images")).map((f) => `images/${f}`)];
+  const assets = [
+    "style.css",
+    // The JSON schema of releaseproof.json; policy files point their "$schema" at it.
+    ...readdirSync(path.join(HERE, "schema")).map((f) => `schema/${f}`),
+    ...readdirSync(path.join(HERE, "images")).map((f) => `images/${f}`),
+  ];
   const problems = checkLinks(
     html,
     (file) => assets.includes(file) || (images.has(file) && existsSync(path.join(root, file))),
@@ -487,6 +493,7 @@ export function build({
   writeFileSync(path.join(outDir, "sitemap.xml"), renderSitemap(PAGES));
   writeFileSync(path.join(outDir, "robots.txt"), renderRobotsTxt());
   for (const asset of assets) {
+    mkdirSync(path.dirname(path.join(outDir, asset)), { recursive: true });
     copyFileSync(path.join(HERE, asset), path.join(outDir, asset));
   }
   for (const image of images) {

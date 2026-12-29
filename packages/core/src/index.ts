@@ -8,6 +8,7 @@ export * from "./fetch/digests.js";
 export * from "./fetch/published.js";
 export * from "./fetch/staged.js";
 export * from "./fetch/types.js";
+export * from "./policy/policy.js";
 export * from "./provenance/certificate.js";
 export * from "./provenance/der.js";
 export * from "./provenance/keys.js";

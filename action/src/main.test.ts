@@ -159,6 +159,7 @@ describe("runAction", () => {
       repository: "https://github.com/ujjwalv01/releaseproof",
       commit: sha,
       rekor: true,
+      policy: true,
     });
     expect(io.outputs).toMatchObject({
       verdict: "differs-from-source",

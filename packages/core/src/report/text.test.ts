@@ -69,6 +69,97 @@ function report(overrides: Partial<CheckReport> = {}): CheckReport {
   };
 }
 
+describe("formatReport: the policy file of the source (#244)", () => {
+  const policy = {
+    file: "releaseproof.json",
+    applied: true,
+    used: [] as string[],
+    overridden: [] as string[],
+    acknowledged: 0,
+    problems: 0,
+  };
+
+  it("has no Policy row when the commit has no policy file", () => {
+    expect(formatReport(report())).not.toContain("Policy");
+  });
+
+  it("says what was taken from the file, between the rebuild and the files", () => {
+    const text = formatReport(
+      report({
+        policy: {
+          ...policy,
+          used: ["repository", "build.command", "build.node", "acknowledge"],
+          acknowledged: 2,
+        },
+      }),
+    );
+    expect(text).toContain(
+      "Policy       releaseproof.json in the source: sets the expected repository, build command, Node.js version; acknowledges 2 findings\n",
+    );
+    expect(text.indexOf("Rebuild")).toBeLessThan(text.indexOf("Policy"));
+    expect(text.indexOf("Policy")).toBeLessThan(text.indexOf("Files"));
+  });
+
+  it("says when options replaced its settings, and when it has problems", () => {
+    const text = formatReport(
+      report({
+        policy: {
+          ...policy,
+          file: "packages/client/releaseproof.json",
+          overridden: ["build.command", "build.node"],
+          acknowledged: 1,
+          problems: 2,
+        },
+      }),
+    );
+    expect(text).toContain(
+      "Policy       packages/client/releaseproof.json in the source: sets nothing; acknowledges 1 finding\n" +
+        "             your options replace its build command, Node.js version\n" +
+        "             2 problems with the file; see policy-problem below\n",
+    );
+  });
+
+  it("says when the file was found and not used", () => {
+    expect(formatReport(report({ policy: { ...policy, applied: false } }))).toContain(
+      "Policy       releaseproof.json in the source, not used (--no-policy)\n",
+    );
+  });
+
+  it("marks an acknowledged finding with what it was", () => {
+    const text = formatReport(
+      report({
+        verdict: {
+          status: "matches-source",
+          exitCode: 0,
+          summary: "MATCHES SOURCE: 9 files identical, and 1 acknowledged difference",
+          reasons: ["9 files identical"],
+          findings: [
+            {
+              id: "file-added",
+              severity: "info",
+              title: "1 file not produced by the source",
+              detail:
+                "These files are in the release. Acknowledged by releaseproof.json in the source (was high): dist/build-info.json (written by release.yml).",
+              paths: ["dist/build-info.json"],
+              acknowledged: {
+                severity: "high",
+                reasons: { "dist/build-info.json": "written by release.yml" },
+              },
+            },
+            { id: "rebuild-note", severity: "info", title: "a note", detail: "a note" },
+          ],
+          counts: { critical: 0, high: 0, medium: 0, low: 0, info: 2 },
+          acknowledged: 1,
+        },
+      }),
+    );
+    expect(text).toContain("  INFO      file-added (acknowledged, was high)\n");
+    expect(text).toContain("(was high): dist/build-info.json (written by release.yml).\n");
+    // A finding that was not acknowledged keeps its plain heading.
+    expect(text).toContain("  INFO      rebuild-note\n");
+  });
+});
+
 describe("formatReport", () => {
   it.each(["ok", "failed"] as const)("shows the image digest for a %s rebuild", (status) => {
     const imageDigest = `node@sha256:${"0123456789abcdef".repeat(4)}`;

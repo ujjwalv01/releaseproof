@@ -8,8 +8,8 @@ the same inputs always produce the same findings.
 
 | Verdict | Exit code | When |
 | --- | --- | --- |
-| `MATCHES SOURCE` | 0 | Rebuilt from the source, every file byte-identical after normalization, and no `critical` or `high` finding. Lower-severity notes can still be present and are listed. |
-| `DIFFERS FROM SOURCE` | 1 | Any file differs (changed, missing or added), or any `critical`/`high` finding, even when the files match (for example a forged provenance claim). |
+| `MATCHES SOURCE` | 0 | Rebuilt from the source, every file byte-identical after normalization, and no `critical` or `high` finding. Lower-severity notes can still be present and are listed. A difference that the source's [policy file](./policy.md) acknowledges does not count; the verdict then says how many were acknowledged. |
+| `DIFFERS FROM SOURCE` | 1 | Any file differs (changed, missing or added) without being acknowledged, or any `critical`/`high` finding, even when the files match (for example a forged provenance claim). |
 | `COULD NOT VERIFY` | 2 | No source to rebuild from (no verified provenance and no `--repo`/`--commit`), the rebuild failed, or a tarball could not be read. Never read this as "safe"; findings that need attention are still listed. |
 
 The same statuses, findings and exit codes appear in the machine-readable report; see
@@ -95,3 +95,25 @@ Compared field by field against the rebuilt package.json; key order never counts
 | `version-not-in-source` | low | The commit's package.json has a different version than the release. |
 | `no-lockfile` | low | The repository has no lockfile, so dependency versions are not pinned. |
 | `rebuild-note` | info | Other planner notes, such as git submodules being used. |
+
+## Policy rules
+
+The source repository can carry a [policy file](./policy.md), `releaseproof.json`, with its
+build settings and the differences its maintainers know about. It is read from the source
+commit only.
+
+| Id | Severity | Triggers when |
+| --- | --- | --- |
+| `policy-problem` | medium | Something in the policy file of the source commit was not understood or not used: invalid JSON, an unknown key, a value of the wrong type, an `acknowledge` entry that is malformed, that names a finding which cannot be acknowledged, or that covers nothing in this release. Also when the release contains its own `releaseproof.json` that is not the commit's; a policy inside a release is never read. |
+| `policy-note` | info | The policy file acknowledges differences, but the release has no verified provenance for the commit the file was read from (the commit was named with `--repo` and `--commit`). The acknowledgements are not used and every difference is judged. |
+
+### Acknowledged findings
+
+A finding that the policy file acknowledges stays in the report. Its severity becomes
+`info`, it is marked `acknowledged, was <severity>`, and the policy's reason is added to its
+detail. It no longer makes the verdict `DIFFERS FROM SOURCE`.
+
+Only differences that name a file or a `package.json` field can be acknowledged; the list is
+in [policy.md](./policy.md#what-can-be-acknowledged). A `critical` finding never can, and
+neither can any provenance rule. Nothing is acknowledged for a release without verified
+provenance. `--no-policy` turns the file off, so that every finding keeps its severity.

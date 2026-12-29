@@ -1,4 +1,9 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseInspection } from "./inspect.js";
 import { type BuildPlan, OUT_DIR, REPO_DIR } from "./plan.js";
 import {
   CLONE_SCRIPT,
@@ -161,5 +166,125 @@ describe("per-package install", () => {
     expect(script.indexOf("cd '/work/repo' && 'npm' 'ci'")).toBeLessThan(
       script.indexOf("cd '/work/repo/packages/core' && 'npm' 'ci'"),
     );
+  });
+});
+
+describe("INSPECT_JS run against a real git repository: policy files (#244)", () => {
+  // The script needs git and a POSIX file system for the symlink case.
+  const posix = process.platform !== "win32";
+
+  function inspect(files: Record<string, string | { symlinkTo: string }>): {
+    rootPolicy?: unknown;
+    packages: Array<{ dir: string; policy?: unknown }>;
+  } {
+    const dir = mkdtempSync(path.join(tmpdir(), "releaseproof-inspect-"));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync("git", args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+      git("init", "-q");
+      for (const [name, value] of Object.entries(files)) {
+        mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+        if (typeof value === "string") {
+          writeFileSync(path.join(dir, name), value);
+        } else {
+          symlinkSync(value.symlinkTo, path.join(dir, name));
+        }
+      }
+      git("add", "-A");
+      git(
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-q",
+        "-m",
+        "fixture",
+      );
+      const out = execFileSync(process.execPath, ["-e", INSPECT_JS], {
+        cwd: dir,
+        env: { PATH: process.env.PATH ?? "" },
+        maxBuffer: 64 * 1024 * 1024,
+      });
+      return JSON.parse(out.toString("utf8"));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it.skipIf(!posix)("copies the root file and the file next to each package.json", () => {
+    const out = inspect({
+      "package.json": '{"name":"root","private":true}',
+      "releaseproof.json": '{"build":{"node":22}}',
+      "packages/a/package.json": '{"name":"a","version":"1.0.0"}',
+      "packages/a/releaseproof.json": '{"build":{"command":"make"}}',
+      "packages/b/package.json": '{"name":"b","version":"1.0.0"}',
+      "docs/releaseproof.json": '{"not":"next to a package.json"}',
+    });
+    expect(out.rootPolicy).toEqual({ text: '{"build":{"node":22}}' });
+    const byDir = new Map(out.packages.map((pkg) => [pkg.dir, pkg.policy]));
+    expect(byDir.get(".")).toEqual({ text: '{"build":{"node":22}}' });
+    expect(byDir.get("packages/a")).toEqual({ text: '{"build":{"command":"make"}}' });
+    expect(byDir.get("packages/b")).toBeUndefined();
+    // The host gives each file its path and its wording; see parseInspection.
+    const parsed = parseInspection(out);
+    expect(parsed.rootPolicy).toEqual({ path: "releaseproof.json", text: '{"build":{"node":22}}' });
+    expect(parsed.packages.find((pkg) => pkg.dir === "packages/a")?.policy).toEqual({
+      path: "packages/a/releaseproof.json",
+      text: '{"build":{"command":"make"}}',
+    });
+  });
+
+  it.skipIf(!posix)("reports no policy for a repository without the file", () => {
+    const out = inspect({ "package.json": '{"name":"tiny","version":"1.0.0"}' });
+    expect(out.rootPolicy).toBeUndefined();
+    expect(out.packages[0]?.policy).toBeUndefined();
+  });
+
+  it.skipIf(!posix)("does not follow a link, and does not copy a file over 64 KiB", () => {
+    const out = inspect({
+      "package.json": '{"name":"root","private":true}',
+      "releaseproof.json": { symlinkTo: "/etc/hostname" },
+      "packages/a/package.json": '{"name":"a","version":"1.0.0"}',
+      "packages/a/releaseproof.json": `{"pad":"${"x".repeat(70_000)}"}`,
+    });
+    expect(out.rootPolicy).toEqual({ problem: "not-a-file" });
+    expect(out.packages.find((pkg) => pkg.dir === "packages/a")?.policy).toEqual({
+      problem: "too-large",
+    });
+  });
+
+  it.skipIf(!posix)("ignores a file that git does not track", () => {
+    const dirFiles = {
+      "package.json": '{"name":"tiny","version":"1.0.0"}',
+      ".gitignore": "releaseproof.json\n",
+      "releaseproof.json": '{"build":{"command":"untracked"}}',
+    };
+    const out = inspect(dirFiles);
+    expect(out.rootPolicy).toBeUndefined();
+    expect(out.packages[0]?.policy).toBeUndefined();
+  });
+
+  it.skipIf(!posix)("stops copying once the files are too large together", () => {
+    const files: Record<string, string> = { "package.json": '{"name":"root","private":true}' };
+    // 70 files of about 63 KiB: more than the 4 MiB the script copies in total.
+    for (let i = 0; i < 70; i += 1) {
+      const dir = `packages/p${String(i).padStart(2, "0")}`;
+      files[`${dir}/package.json`] = `{"name":"p${i}","version":"1.0.0"}`;
+      files[`${dir}/releaseproof.json`] = `{"pad":"${"x".repeat(63_000)}"}`;
+    }
+    const out = inspect(files);
+    const policies = out.packages.filter((pkg) => pkg.dir !== ".").map((pkg) => pkg.policy);
+    const copied = policies.filter(
+      (policy) => typeof (policy as { text?: unknown }).text === "string",
+    );
+    const skipped = policies.filter(
+      (policy) => (policy as { problem?: unknown }).problem === "too-many",
+    );
+    expect(copied.length + skipped.length).toBe(70);
+    expect(copied.length).toBeGreaterThan(60);
+    expect(skipped.length).toBeGreaterThan(0);
   });
 });

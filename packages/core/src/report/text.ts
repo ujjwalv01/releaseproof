@@ -134,6 +134,45 @@ function rebuildLines(report: CheckReport): string {
   return out;
 }
 
+const POLICY_SETTING_NAMES: Record<string, string> = {
+  repository: "expected repository",
+  "build.command": "build command",
+  "build.node": "Node.js version",
+};
+
+/** One row about the source's policy file; nothing when the commit has none. */
+function policyLine(report: CheckReport): string {
+  const { policy } = report;
+  if (!policy) {
+    return "";
+  }
+  if (!policy.applied) {
+    return row("Policy", `${policy.file} in the source, not used (--no-policy)`);
+  }
+  const names = (settings: string[]) =>
+    settings
+      .map((setting) => POLICY_SETTING_NAMES[setting])
+      .filter((name): name is string => name !== undefined);
+  const used = names(policy.used);
+  const parts = [used.length > 0 ? `sets the ${used.join(", ")}` : "sets nothing"];
+  if (policy.acknowledged > 0) {
+    parts.push(
+      `acknowledges ${policy.acknowledged} finding${policy.acknowledged === 1 ? "" : "s"}`,
+    );
+  }
+  let out = row("Policy", `${policy.file} in the source: ${parts.join("; ")}`);
+  const overridden = names(policy.overridden);
+  if (overridden.length > 0) {
+    out += cont(`your options replace its ${overridden.join(", ")}`);
+  }
+  if (policy.problems > 0) {
+    out += cont(
+      `${policy.problems} problem${policy.problems === 1 ? "" : "s"} with the file; see policy-problem below`,
+    );
+  }
+  return out;
+}
+
 function filesLine(report: CheckReport): string {
   const { diff } = report;
   if (!diff) {
@@ -168,7 +207,8 @@ function patchesOf(finding: Finding): Record<string, string> {
 function findingLines(finding: Finding, options: FormatOptions): string {
   const maxPaths = options.maxPaths ?? 10;
   const maxPatchLines = options.maxPatchLines ?? 40;
-  let out = `  ${finding.severity.toUpperCase().padEnd(9)} ${finding.id}\n`;
+  const was = finding.acknowledged ? ` (acknowledged, was ${finding.acknowledged.severity})` : "";
+  let out = `  ${finding.severity.toUpperCase().padEnd(9)} ${finding.id}${was}\n`;
   out += `            ${finding.title}\n`;
   if (finding.detail !== finding.title) {
     out += `            ${finding.detail}\n`;
@@ -207,6 +247,7 @@ export function formatReport(report: CheckReport, options: FormatOptions = {}): 
   );
   out += provenanceLines(report);
   out += rebuildLines(report);
+  out += policyLine(report);
   out += filesLine(report);
   out += "\n";
   if (verdict.findings.length === 0) {

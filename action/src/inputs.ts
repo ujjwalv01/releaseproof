@@ -16,6 +16,8 @@ export interface ActionInputs {
   spec: string | undefined;
   stageId: string | undefined;
   rekor: boolean;
+  /** False to leave releaseproof.json in the source commit unused. */
+  policy: boolean;
   repository: string | undefined;
   commit: string | undefined;
   registry: string | undefined;
@@ -88,6 +90,10 @@ export function parseInputs(getInput: GetInput, context: ActionContext): ActionI
   if (!["true", "false"].includes(rekorInput)) {
     throw new ToolError(`Input "rekor" must be true or false, got "${rekorInput}"`);
   }
+  const policyInput = getInput("policy").trim().toLowerCase() || "true";
+  if (!["true", "false"].includes(policyInput)) {
+    throw new ToolError(`Input "policy" must be true or false, got "${policyInput}"`);
+  }
   const manifest = readWorkspaceManifest(context.workspace);
   const packageInput = getInput("package").trim();
   const versionInput = getInput("version").trim();
@@ -157,6 +163,7 @@ export function parseInputs(getInput: GetInput, context: ActionContext): ActionI
     spec,
     stageId: stageInput || undefined,
     rekor: rekorInput === "true",
+    policy: policyInput === "true",
     repository: repoInput || undefined,
     commit: commitInput || undefined,
     registry: getInput("registry").trim() || undefined,

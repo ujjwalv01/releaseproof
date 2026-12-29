@@ -128,6 +128,8 @@ describe("parseInputs", () => {
       [{ "fail-on": "sometimes" }, /non-zero, differs or never/],
       [{ "create-issue": "yes" }, /true or false/],
       [{ rekor: "sometimes" }, /Input "rekor" must be true or false/],
+      [{ policy: "sometimes" }, /Input "policy" must be true or false/],
+      [{ policy: "0" }, /Input "policy" must be true or false/],
       [{ "report-path": "../escape.json" }, /relative path inside the workspace/],
       [{ "report-path": "/tmp/x.json" }, /relative path inside the workspace/],
       [{ "badge-path": "../escape.json" }, /"badge-path" must be a relative path/],
@@ -172,6 +174,16 @@ describe("parseInputs with a stage id", () => {
   ])("parses rekor input %j to %j", (rekor, expected) => {
     const parsed = parseInputs(inputs({ rekor }), context());
     expect(parsed.rekor).toBe(expected);
+  });
+
+  it.each([
+    ["false", false],
+    ["FALSE", false],
+    ["true", true],
+    [" True ", true],
+    ["", true],
+  ])("parses policy input %j to %j", (policy, expected) => {
+    expect(parseInputs(inputs({ policy }), context()).policy).toBe(expected);
   });
 
   it("does not use a private root as a stage cross-check", () => {

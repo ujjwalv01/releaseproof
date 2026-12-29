@@ -43,20 +43,29 @@ function ruleUrl(id: string): string {
 }
 
 function findingBullets(findings: Finding[]): string[] {
-  const groups = new Map<string, { severity: Finding["severity"]; count: number }>();
-  for (const { id, severity } of sortFindings(findings)) {
+  const groups = new Map<
+    string,
+    { severity: Finding["severity"]; count: number; acknowledged: number }
+  >();
+  for (const { id, severity, acknowledged } of sortFindings(findings)) {
     const group = groups.get(id);
     if (group) {
       group.count += 1;
+      group.acknowledged += acknowledged ? 1 : 0;
     } else {
       // Sorted first: a repeated id keeps its most severe occurrence.
-      groups.set(id, { severity, count: 1 });
+      groups.set(id, { severity, count: 1, acknowledged: acknowledged ? 1 : 0 });
     }
   }
-  return [...groups].map(
-    ([id, { severity, count }]) =>
-      `- **${severity}** [\`${id}\`](${ruleUrl(id)})${count > 1 ? ` (${count})` : ""}\n`,
-  );
+  return [...groups].map(([id, { severity, count, acknowledged }]) => {
+    const note =
+      acknowledged === 0
+        ? ""
+        : acknowledged === count
+          ? " acknowledged by the source's policy file"
+          : ` ${acknowledged} acknowledged by the source's policy file`;
+    return `- **${severity}** [\`${id}\`](${ruleUrl(id)})${count > 1 ? ` (${count})` : ""}${note}\n`;
+  });
 }
 
 /**
