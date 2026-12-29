@@ -19,6 +19,7 @@ import pkg from "../../package.json" with { type: "json" };
 
 export interface CheckCommandOptions {
   stage?: string | undefined;
+  tarball?: string | undefined;
   registry?: string | undefined;
   token?: string | undefined;
   repo?: string | undefined;
@@ -90,6 +91,33 @@ function parsePatchLines(value: string | undefined): number | undefined {
   return count;
 }
 
+/**
+ * `--tarball` checks a file on disk and asks no registry, so the options that only make
+ * sense with a registry are refused instead of being silently ignored.
+ */
+function validateTarballOption(options: CheckCommandOptions): string | undefined {
+  const value = options.tarball;
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!value.trim() || value.includes("\0")) {
+    throw new ToolError(`--tarball expects a file path, got ${JSON.stringify(value)}`);
+  }
+  const conflicts = [
+    ["--stage", options.stage],
+    ["--registry", options.registry],
+    ["--token", options.token],
+  ] as const;
+  for (const [flag, given] of conflicts) {
+    if (given !== undefined) {
+      throw new ToolError(
+        `--tarball cannot be combined with ${flag}: a tarball on disk is checked without a registry`,
+      );
+    }
+  }
+  return value;
+}
+
 /** The two files a check can write next to its output on stdout. */
 type OutputFile =
   | { option: "--report"; what: "report" }
@@ -146,7 +174,8 @@ function writeOutputFile(filePath: string, jsonText: string, file: OutputFile = 
 }
 
 /**
- * `releaseproof check <name>@<version>`. Progress goes to stderr, the report to stdout,
+ * `releaseproof check <name>@<version>` (or `--stage <id>`, or `--tarball <file>`). Progress
+ * goes to stderr, the report to stdout,
  * and the exit code is the verdict's: 0 match, 1 differs, 2 could not verify / tool error.
  */
 export async function runCheckCommand(
@@ -165,12 +194,14 @@ export async function runCheckCommand(
   try {
     const maxPatchLines = parsePatchLines(options.patchLines);
     const format = resolveFormat(options);
+    const tarballPath = validateTarballOption(options);
     const reportPath = validateOutputPath(options.report);
     vsaPath = validateOutputPath(options.vsa, VSA_FILE);
     const report = await deps.runCheck({
       spec,
       toolVersion: pkg.version,
       stageId: options.stage,
+      tarballPath,
       registry: options.registry,
       token: options.token,
       repository: options.repo,

@@ -36,8 +36,9 @@ field marked "optional" below as possibly absent.
 | --- | --- | --- |
 | `name` | string | Package name. |
 | `version` | string | Package version. |
-| `origin` | `"published"` or `"staged"` | Whether the version is on the registry or still waiting for approval. |
-| `registry` | string | Registry the tarball came from. |
+| `origin` | `"published"`, `"staged"` or `"local"` | Whether the version is on the registry, still waiting for approval, or a tarball file read from disk with `--tarball`. |
+| `registry` | string, optional | Registry the tarball came from. Absent when `origin` is `"local"`: no registry is asked about a local tarball. |
+| `file` | string, optional | Base name of the tarball file that was read, never its directory. Only when `origin` is `"local"`. |
 | `sha256` | string | SHA-256 of the release tarball, in hexadecimal. This is what `gh attestation verify` looks a file up by. |
 | `sha512` | string | SHA-512 of the release tarball, in hexadecimal. |
 | `files` | number | Number of non-directory entries in the release tarball. |
@@ -93,7 +94,7 @@ Each entry of `findings`:
 | `provenance.status` | Meaning |
 | --- | --- |
 | `verified` | A Sigstore certificate chained to the public trust root signed the provenance, and its subject matches this tarball. `provenance.source` can be trusted. |
-| `missing` | The registry has no provenance for this version. |
+| `missing` | The registry has no provenance for this version. Also the status of every local tarball (`--tarball`), which cannot have provenance before it is published. |
 | `invalid` | Provenance exists but a check failed. Treat it like an attack until proven otherwise. |
 | `unsupported` | Provenance exists but is a format releaseproof cannot interpret (not GitHub Actions). |
 

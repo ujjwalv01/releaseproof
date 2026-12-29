@@ -77,6 +77,14 @@ so releaseproof looks it up in the Rekor transparency log by the tarball's diges
 verified entry from `--repo` is there, the source is certified and `--commit` is only the
 fallback (`--no-rekor` skips the lookup).
 
+Before publishing: `npx releaseproof check --tarball ./<name>-<version>.tgz --repo <url>
+--commit <sha>` checks a tarball on disk, for example the file `npm pack` wrote, against a
+clean build of the commit you name. No registry is contacted, so the source is always
+"named by you, not certified by provenance", and it cannot be combined with `--stage`,
+`--registry` or `--token`. It shows early whether your build is reproducible; it does not
+replace the check of the staged or published version, which looks at what the registry
+really holds. See [checking before you publish](./docs/faq.md#how-do-i-check-a-package-before-publishing-it---tarball).
+
 Options: `--repo <url>` (the repository you expect; with `--commit <sha>` it is the source
 to rebuild from when there is no provenance), `--registry <url>` to select the registry
 (default `https://registry.npmjs.org/`), `--token <token>` to provide a registry token
@@ -123,7 +131,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ujjwalv01/releaseproof@v0.2.2 # or pin the commit SHA of the tag
+      - uses: ujjwalv01/releaseproof@v0.3.0 # or pin the commit SHA of the tag
 ```
 
 With no inputs, the package and version come from the checkout's `package.json`, the
@@ -132,6 +140,11 @@ MATCHES SOURCE. Add `create-issue: "true"` (plus `issues: write`) to open an iss
 is not. The action refuses to run on `pull_request_target`. All inputs are documented in
 [action.yml](./action.yml); the security reasoning in
 [docs/design-action.md](./docs/design-action.md).
+
+To check a package before it is published, pack it in an earlier step and set `tarball` to
+the file (for example `tarball: widgets-1.4.0.tgz`). The package and version then come from
+the tarball itself, the source is `repo` and `commit` (this repository and commit by
+default), and no registry is contacted.
 
 Set `badge-path` (for example `badge-path: badges/releaseproof.json`) to also write a
 [shields.io endpoint badge](https://shields.io/badges/endpoint-badge) JSON with the verdict —
@@ -160,7 +173,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ujjwalv01/releaseproof@<tag> # a release newer than v0.2.2; it has the vsa outputs
+      - uses: ujjwalv01/releaseproof@<tag> # a release newer than v0.3.0; it has the vsa outputs
         id: check
 
   attest:
@@ -195,6 +208,8 @@ statement and what a signed one does and does not prove.
   trust root, with the certificate (not the build's own claim) as the source of truth.
 - Rebuilding a package from the certified commit in a hardened Docker container and
   comparing it with the release file by file.
+- Checking a tarball on disk before it is published (`--tarball`), against a clean build of
+  the commit you name.
 - 42 rules with graded severity ([docs/rules.md](./docs/rules.md)) and a verdict that fails
   closed: a failed rebuild is "could not verify", never "safe".
 - Tested against real releases: 11 popular packages rebuild bit-for-bit, 0 false alarms

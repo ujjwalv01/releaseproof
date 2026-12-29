@@ -30,6 +30,14 @@ the package's own repository after a release:
   verified. Set it to the
   empty string to disable the fallback.
 
+With `tarball` (a path inside the workspace) the action checks a packed tarball **before it
+is published** instead of a registry version. The package and version then come from the
+tarball's own `package.json`: the checkout's `package.json` is not read, because in a
+monorepo it names another package, and `package` and `version` become optional cross-checks.
+The source is `repo` and `commit`, so the verdict always says it was named, not certified.
+No registry and no transparency log is contacted, and the `registry` and `rekor` inputs have
+no effect. `tarball` cannot be combined with `stage`.
+
 ## 2. Threat model
 
 The action runs untrusted builds (inside Docker, as the CLI does) on a runner that holds a
@@ -45,6 +53,7 @@ by default; set `rekor: "false"` to opt out, matching the CLI's `--no-rekor`.
 | Package content (file paths, patch lines) ends up in markdown on GitHub, where it could inject HTML or links, or ping users with `@mentions`. | Everything from the package or the build is inside a single code fence sized longer than any backtick run in the content; the heading and summary come from our own code. |
 | Issue bodies have a size limit; a huge report would be rejected or truncated unpredictably. | We truncate the fenced text to fit GitHub's limit and say so; the JSON report has everything. |
 | `report-path` is an input; a crafted value could write outside the workspace. | Must be relative and may not contain `..`. |
+| `tarball` is an input naming a file to read; a crafted value could point outside the workspace, and the file's content is untrusted. | Must be relative and may not contain `..`. The file is read with a size cap and parsed in memory like a downloaded tarball: nothing is unpacked or executed, its name and version are validated like a package spec, and the report carries only its base name. The check is only as trustworthy as the steps that produced the file, so it is an early signal and never replaces the check of the staged or published version. |
 | A stale bundle in `action/dist` would run old code while the sources say otherwise. | CI rebuilds and fails if `action/dist` differs from the commit. |
 | Dependencies at runtime. | None: the bundle is self-contained. pacote was removed from the project because its dependency chain (`@npmcli/run-script`, `node-gyp`) does not survive bundling; the registry client in core does the two fetches instead. |
 
@@ -85,6 +94,35 @@ jobs:
 
 Run it after the publish completes (a `release` event, or a job with `needs: publish` in the
 release workflow), never on `pull_request_target`.
+
+To check a tarball before it is published, pack it first and pass the file. The job needs no
+registry token:
+
+```yaml
+jobs:
+  verify-tarball:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<sha>
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@<sha>
+        with:
+          node-version: 24
+      - id: pack # your usual install and build steps, then pack
+        run: |
+          npm ci
+          echo "file=$(npm pack | tail -n 1)" >> "$GITHUB_OUTPUT"
+      - uses: ujjwalv01/releaseproof@<sha>
+        with:
+          tarball: ${{ steps.pack.outputs.file }}
+```
+
+It answers "is this tarball what a clean build of this commit produces?" early, also on
+`pull_request`. Keep the check of the staged or published version as well: only that one
+looks at what the registry holds and can have certified provenance.
 
 ## 4. Layout and build
 

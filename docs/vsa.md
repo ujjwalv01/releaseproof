@@ -89,6 +89,10 @@ that does not know them ignores them. A JSON Schema for the whole statement is i
 "Could not verify" is never a pass. A consumer that needs the source to be certified, not
 only named by whoever ran the check, must look for `RELEASEPROOF_PROVENANCE_VERIFIED`.
 
+A tarball on disk checked with `--tarball` has no provenance and no registry: its summary has
+no input attestation, its `resourceUri` is the plain package URL, and at best it carries
+`RELEASEPROOF_MATCHES_SOURCE`.
+
 releaseproof claims no `SLSA_BUILD_LEVEL_…`: it does not assess the build platform, only
 that the published bytes are what the source produces.
 
@@ -110,7 +114,7 @@ jobs:
       digest: ${{ steps.check.outputs.vsa-subject-digest }}
       predicate: ${{ steps.check.outputs.vsa-predicate }}
     steps:
-      - uses: ujjwalv01/releaseproof@<tag> # a release newer than v0.2.2; it has the vsa outputs
+      - uses: ujjwalv01/releaseproof@<tag> # a release newer than v0.3.0; it has the vsa outputs
         id: check
         with:
           package: acme-widgets

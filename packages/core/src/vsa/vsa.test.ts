@@ -138,6 +138,17 @@ async function check(
     fetchStaged: async () => {
       throw new Error("unexpected staged fetch");
     },
+    fetchLocal: async () => ({
+      origin: { kind: "local", file: "fixture-1.0.0.tgz" },
+      name,
+      version: "1.0.0",
+      purl: `pkg:npm/${name.replace(/^@/, "%40")}@1.0.0`,
+      tarball,
+      digests: computeDigests(tarball),
+      dist: null,
+      hints: {},
+      attestations: null,
+    }),
     fetchRegistryKeys: async () => [],
     verifyProvenance: async () =>
       input.provenance ??
@@ -265,6 +276,38 @@ describe("buildVerificationSummary", () => {
       commit: "b".repeat(40),
       certifiedByProvenance: false,
     });
+  });
+
+  it("summarises a tarball on disk: no registry, no provenance, the source that was named", async () => {
+    const report = await check(
+      { release: "clean" },
+      { tarballPath: "fixture-1.0.0.tgz", repository: FIXTURE_REPOSITORY, commit: "b".repeat(40) },
+    );
+    expect(report.package.origin).toBe("local");
+    expect(report.package.registry).toBeUndefined();
+    expect(report.verdict.status).toBe("matches-source");
+    const tarball = await packFixture("clean");
+    const statement = buildVerificationSummary(report, { timeVerified });
+    expect(statement.subject).toEqual([
+      {
+        name: "pkg:npm/%40releaseproof/fixture@1.0.0",
+        digest: {
+          sha256: computeDigests(tarball).sha256Hex,
+          sha512: computeDigests(tarball).sha512Hex,
+        },
+      },
+    ]);
+    expect(statement.predicate.resourceUri).toBe("pkg:npm/%40releaseproof/fixture@1.0.0");
+    expect(statement.predicate.verificationResult).toBe("PASSED");
+    // Nothing certifies the source of a file on disk, so it never gets the provenance level.
+    expect(statement.predicate.verifiedLevels).toEqual([VSA_LEVEL_MATCHES_SOURCE]);
+    expect(statement.predicate.inputAttestations).toEqual([]);
+    expect(statement.predicate.releaseproof_source).toEqual({
+      repository: FIXTURE_REPOSITORY,
+      commit: "b".repeat(40),
+      certifiedByProvenance: false,
+    });
+    expect(schemaProblems(JSON.parse(JSON.stringify(statement)), schema)).toEqual([]);
   });
 
   it("names the source and counts the findings of a release that differs", async () => {

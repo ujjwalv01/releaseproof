@@ -94,9 +94,11 @@ export function buildVerificationSummary(
         ...(report.releaseproof ? { version: { releaseproof: report.releaseproof } } : {}),
       },
       timeVerified: options.timeVerified.toISOString().replace(/\.\d{3}Z$/, "Z"),
-      resourceUri: sameRegistry(pkg.registry, DEFAULT_REGISTRY)
-        ? purl
-        : `${purl}?repository_url=${pkg.registry}`,
+      // A tarball read from disk has no registry; its resource is the package URL alone.
+      resourceUri:
+        pkg.registry === undefined || sameRegistry(pkg.registry, DEFAULT_REGISTRY)
+          ? purl
+          : `${purl}?repository_url=${pkg.registry}`,
       policy: { uri: policyUri(report.releaseproof) },
       inputAttestations,
       verificationResult: passed ? "PASSED" : "FAILED",
