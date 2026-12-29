@@ -4,6 +4,11 @@
 // imported dynamically once the version is known to be fine.
 import { EXIT_TOOL_ERROR, nodeVersionProblem } from "./node-version.js";
 
+import { handleOutputPipeError } from "./output-pipe.js";
+
+process.stdout.on("error", handleOutputPipeError);
+process.stderr.on("error", handleOutputPipeError);
+
 const problem = nodeVersionProblem(process.versions.node);
 if (problem) {
   process.stderr.write(`${problem}\n`);
