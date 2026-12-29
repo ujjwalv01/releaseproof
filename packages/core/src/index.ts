@@ -28,3 +28,4 @@ export * from "./report/markdown.js";
 export * from "./report/text.js";
 export * from "./rules/index.js";
 export * from "./verdict/verdict.js";
+export * from "./vsa/vsa.js";

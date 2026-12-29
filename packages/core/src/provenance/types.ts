@@ -90,6 +90,12 @@ export interface ProvenanceResult {
   publishAttestation: PublishAttestationResult;
   transparencyLog?: { logIndex: string; integratedTime: string } | undefined;
   /**
+   * SHA-256 of the signed in-toto statement of the verified provenance (the DSSE payload),
+   * in hexadecimal: the same value the Rekor entry records as its payload hash. Only set
+   * when the provenance verified.
+   */
+  statementSha256?: string | undefined;
+  /**
    * `rekor` when the registry hid the provenance (a staged version) and it was found in the
    * transparency log by the tarball's digest instead. Absent when the registry served it.
    */

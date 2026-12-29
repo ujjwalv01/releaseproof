@@ -54,6 +54,10 @@ export function createProgram(): Command {
       "write the full JSON report to <path> alongside stdout (path is taken as given)",
     )
     .option(
+      "--vsa <path>",
+      "write an unsigned SLSA Verification Summary Attestation (in-toto statement) for the verdict to <path>",
+    )
+    .option(
       "--patch-lines <n>",
       "diff lines to show per changed file in the text report, 0 for none (default: 40; has no effect with --json)",
     )

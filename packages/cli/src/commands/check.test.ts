@@ -13,6 +13,7 @@ function fakeReport(exitCode: 0 | 1 | 2): CheckReport {
       version: "1.0.0",
       origin: "published",
       registry: "https://registry.npmjs.org/",
+      sha256: "cd".repeat(32),
       sha512: "ab".repeat(32),
       files: 1,
     },
@@ -672,5 +673,154 @@ describe("runCheckCommand with --patch-lines", () => {
       { runCheck: vi.fn(async () => fakeReport(0)) },
     );
     expect(jsonOut.out.join("")).not.toContain("\u001b[");
+  });
+});
+
+describe("runCheckCommand with --vsa", () => {
+  const now = () => new Date("2026-12-29T00:10:52.345Z");
+  const dirs: string[] = [];
+  const tempDir = () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "releaseproof-cli-vsa-"));
+    dirs.push(dir);
+    return dir;
+  };
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("writes the unsigned statement next to the normal output, creating directories", async () => {
+    const file = path.join(tempDir(), "out", "nested", "x.vsa.json");
+    const { out, io: streams } = io();
+    const code = await runCheckCommand("x@1.0.0", { vsa: file }, streams, {
+      runCheck: async () => fakeReport(2),
+      now,
+    });
+    expect(code).toBe(2);
+    expect(out.join("")).toContain("Verdict: summary");
+    const text = readFileSync(file, "utf8");
+    expect(text.endsWith("}\n")).toBe(true);
+    expect(JSON.parse(text)).toMatchObject({
+      _type: "https://in-toto.io/Statement/v1",
+      subject: [
+        { name: "pkg:npm/x@1.0.0", digest: { sha256: "cd".repeat(32), sha512: "ab".repeat(32) } },
+      ],
+      predicateType: "https://slsa.dev/verification_summary/v1",
+      predicate: {
+        timeVerified: "2026-12-29T00:10:52Z",
+        verificationResult: "FAILED",
+        verifiedLevels: ["FAILED"],
+        releaseproof_verdict: "could-not-verify",
+      },
+    });
+  });
+
+  it("writes PASSED only for a report that matches", async () => {
+    const dir = tempDir();
+    const results: string[] = [];
+    for (const status of ["matches-source", "differs-from-source", "could-not-verify"] as const) {
+      const file = path.join(dir, `${status}.json`);
+      const report = fakeReport(
+        status === "matches-source" ? 0 : status === "differs-from-source" ? 1 : 2,
+      );
+      report.verdict.status = status;
+      await runCheckCommand("x@1.0.0", { vsa: file }, io().io, {
+        runCheck: async () => report,
+        now,
+      });
+      results.push(JSON.parse(readFileSync(file, "utf8")).predicate.verificationResult);
+    }
+    expect(results).toEqual(["PASSED", "FAILED", "FAILED"]);
+  });
+
+  it("writes it with --json and --report as well, without changing either", async () => {
+    const dir = tempDir();
+    const report = path.join(dir, "report.json");
+    const vsa = path.join(dir, "vsa.json");
+    const { out, io: streams } = io();
+    await runCheckCommand("x@1.0.0", { json: true, report, vsa }, streams, {
+      runCheck: async () => fakeReport(2),
+      now,
+    });
+    expect(JSON.parse(out.join(""))).toEqual(JSON.parse(readFileSync(report, "utf8")));
+    expect(JSON.parse(out.join(""))).not.toHaveProperty("predicate");
+    expect(JSON.parse(readFileSync(vsa, "utf8")).predicateType).toBe(
+      "https://slsa.dev/verification_summary/v1",
+    );
+  });
+
+  it("writes nothing when the check itself fails", async () => {
+    const file = path.join(tempDir(), "x.vsa.json");
+    const { err, io: streams } = io();
+    const code = await runCheckCommand("x@1.0.0", { vsa: file }, streams, {
+      runCheck: async () => {
+        throw new ToolError("Docker is not available");
+      },
+      now,
+    });
+    expect(code).toBe(2);
+    expect(err.join("")).toContain("error: Docker is not available");
+    expect(() => readFileSync(file, "utf8")).toThrow();
+  });
+
+  it("removes a statement left by an earlier run when the check itself fails", async () => {
+    const dir = tempDir();
+    const file = path.join(dir, "x.vsa.json");
+    const report = path.join(dir, "report.json");
+    writeFileSync(file, '{"predicate":{"verificationResult":"PASSED"}}');
+    writeFileSync(report, "{}");
+    await runCheckCommand("x@1.0.0", { vsa: file, report }, io().io, {
+      runCheck: async () => {
+        throw new ToolError("registry is unreachable");
+      },
+      now,
+    });
+    expect(() => readFileSync(file, "utf8")).toThrow();
+    // --report keeps what it always did: the old file is left alone.
+    expect(readFileSync(report, "utf8")).toBe("{}");
+  });
+
+  it("does not remove anything when the path itself is refused", async () => {
+    const dir = tempDir();
+    writeFileSync(path.join(dir, "keep.txt"), "keep");
+    const code = await runCheckCommand("x@1.0.0", { vsa: dir }, io().io, {
+      runCheck: async () => fakeReport(0),
+      now,
+    });
+    expect(code).toBe(2);
+    expect(readFileSync(path.join(dir, "keep.txt"), "utf8")).toBe("keep");
+  });
+
+  it.each(["", "   ", "a\0b"])("rejects the path %j before running a check", async (vsa) => {
+    const runCheck = vi.fn(async (_options: CheckOptions) => fakeReport(0));
+    const { err, io: streams } = io();
+    const code = await runCheckCommand("x@1.0.0", { vsa }, streams, { runCheck, now });
+    expect(code).toBe(2);
+    expect(runCheck).not.toHaveBeenCalled();
+    expect(err).toEqual([`error: --vsa expects a file path, got ${JSON.stringify(vsa)}\n`]);
+  });
+
+  it("refuses a directory as the path before running a check", async () => {
+    const dir = tempDir();
+    const runCheck = vi.fn(async (_options: CheckOptions) => fakeReport(0));
+    const { err, io: streams } = io();
+    const code = await runCheckCommand("x@1.0.0", { vsa: dir }, streams, { runCheck, now });
+    expect(code).toBe(2);
+    expect(runCheck).not.toHaveBeenCalled();
+    expect(err).toEqual([
+      `error: could not write verification summary to ${dir}: path is a directory\n`,
+    ]);
+  });
+
+  it("uses the current time when none is injected", async () => {
+    const file = path.join(tempDir(), "x.vsa.json");
+    const before = Date.now();
+    await runCheckCommand("x@1.0.0", { vsa: file }, io().io, {
+      runCheck: async () => fakeReport(0),
+    });
+    const written = Date.parse(JSON.parse(readFileSync(file, "utf8")).predicate.timeVerified);
+    expect(written).toBeGreaterThanOrEqual(before - 1000);
+    expect(written).toBeLessThanOrEqual(Date.now());
   });
 });

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   SIGSTORE_5,
@@ -67,6 +68,40 @@ describe("verifyProvenance", () => {
     expect(publishCall?.[1].keySelector?.(SIGSTORE_5.keyid)).toMatch(/BEGIN PUBLIC KEY/);
     expect(publishCall?.[1].keySelector?.("SHA256:other")).toBeUndefined();
     expect(publishCall?.[1]).toMatchObject({ tufForceCache: true, tufCachePath: "/cache" });
+  });
+
+  it("records the digest of the signed provenance statement, and only when it verified", async () => {
+    const provenance = sigstoreAttestations().attestations.find(
+      (entry) => entry.predicateType === SLSA_PROVENANCE_V1,
+    );
+    const envelope = provenance?.bundle.dsseEnvelope as { payload: string };
+    const expected = createHash("sha256")
+      .update(Buffer.from(envelope.payload, "base64"))
+      .digest("hex");
+
+    const verified = await verifyProvenance(input, {
+      verifier: verifierReturning(),
+      registryKeys: sigstoreKeys(),
+    });
+    expect(verified.statementSha256).toBe(expected);
+    expect(verified.statementSha256).toMatch(/^[0-9a-f]{64}$/);
+
+    const failing = vi.fn<BundleVerifier>(async () => {
+      throw new Error("signature mismatch");
+    });
+    const invalid = await verifyProvenance(input, {
+      verifier: failing,
+      registryKeys: sigstoreKeys(),
+    });
+    expect(invalid.status).toBe("invalid");
+    expect(invalid.statementSha256).toBeUndefined();
+
+    const none = await verifyProvenance(
+      { ...input, attestations: null },
+      { verifier: verifierReturning(), registryKeys: sigstoreKeys() },
+    );
+    expect(none.status).toBe("missing");
+    expect(none.statementSha256).toBeUndefined();
   });
 
   it("reports missing when the registry has no attestations", async () => {

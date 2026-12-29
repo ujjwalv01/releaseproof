@@ -111,6 +111,7 @@ export interface CheckReport {
     version: string;
     origin: "published" | "staged";
     registry: string;
+    sha256: string;
     sha512: string;
     files: number;
   };
@@ -378,6 +379,7 @@ export async function runCheck(
       version: artifact.version,
       origin: artifact.origin.kind,
       registry,
+      sha256: artifact.digests.sha256Hex,
       sha512: artifact.digests.sha512Hex,
       files: [...release.entries.values()].filter((entry) => entry.kind !== "directory").length,
     },

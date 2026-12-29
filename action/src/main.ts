@@ -1,7 +1,9 @@
 import {
+  buildVerificationSummary,
   type CheckReport,
   ExitCode,
   formatReport,
+  formatVerificationSummary,
   renderMarkdown,
   type runCheck,
   sortFindings,
@@ -25,6 +27,8 @@ export interface ActionIo {
   warning(message: string): void;
   writeSummary(markdown: string): Promise<void>;
   writeFile(relativePath: string, contents: string): void;
+  /** Removes a file in the workspace; a file that is not there is not an error. */
+  removeFile(relativePath: string): void;
   findOpenIssue(args: {
     token: string;
     title: string;
@@ -38,6 +42,8 @@ export interface ActionIo {
     labels: string[];
   }): Promise<string>;
   check(options: Parameters<typeof runCheck>[0]): Promise<CheckReport>;
+  /** The time written into the verification summary. Defaults to now; set in tests. */
+  now?: (() => Date) | undefined;
 }
 
 export interface ListedIssue {
@@ -155,6 +161,10 @@ export async function runAction(io: ActionIo): Promise<void> {
       if (inputs.badgePath) {
         io.writeFile(inputs.badgePath, `${JSON.stringify(renderToolErrorBadge(), null, 2)}\n`);
       }
+      if (inputs.vsaPath) {
+        // No report means no summary. One left by an earlier run must not pass for this run's.
+        io.removeFile(inputs.vsaPath);
+      }
       if (inputs.createIssue) {
         await reportIssue(io, {
           token: inputs.token,
@@ -180,6 +190,16 @@ export async function runAction(io: ActionIo): Promise<void> {
   io.setOutput("findings", String(report.verdict.findings.length));
   io.setOutput("highest-severity", sortFindings(report.verdict.findings)[0]?.severity ?? "none");
   io.setOutput("report-path", inputs.reportPath);
+  // The verification summary, unsigned. This action never signs anything: a later step of
+  // the caller's workflow (actions/attest) does, with the caller's identity and permissions.
+  const summary = buildVerificationSummary(report, { timeVerified: io.now?.() ?? new Date() });
+  if (inputs.vsaPath) {
+    io.writeFile(inputs.vsaPath, formatVerificationSummary(summary));
+    io.setOutput("vsa-path", inputs.vsaPath);
+  }
+  io.setOutput("vsa-subject-name", summary.subject[0]?.name ?? "");
+  io.setOutput("vsa-subject-digest", `sha256:${summary.subject[0]?.digest.sha256 ?? ""}`);
+  io.setOutput("vsa-predicate", JSON.stringify(summary.predicate));
   io.info(text);
 
   const markdown = renderMarkdown(report, text, {

@@ -1,11 +1,13 @@
-import { accessSync, constants, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { styleText } from "node:util";
 import {
+  buildVerificationSummary,
   type CheckOptions,
   type CheckReport,
   ExitCode,
   formatReport,
+  formatVerificationSummary,
   parseMemoryLimit,
   parseNodeMajorOption,
   renderMarkdown,
@@ -32,6 +34,8 @@ export interface CheckCommandOptions {
   json?: boolean | undefined;
   format?: string | undefined;
   report?: string | undefined;
+  /** Where to write the unsigned verification summary (--vsa). */
+  vsa?: string | undefined;
   patchLines?: string | undefined;
   quiet?: boolean | undefined;
 }
@@ -44,6 +48,8 @@ export interface CommandIo {
 
 export interface CheckCommandDeps {
   runCheck: (options: CheckOptions) => Promise<CheckReport>;
+  /** The time written into a verification summary. Injectable for tests. */
+  now?: (() => Date) | undefined;
 }
 
 function colorVerdictLine(text: string, status: CheckReport["verdict"]["status"]): string {
@@ -84,20 +90,30 @@ function parsePatchLines(value: string | undefined): number | undefined {
   return count;
 }
 
-function reportWriteError(filePath: string, error: unknown): ToolError {
+/** The two files a check can write next to its output on stdout. */
+type OutputFile =
+  | { option: "--report"; what: "report" }
+  | { option: "--vsa"; what: "verification summary" };
+const REPORT_FILE: OutputFile = { option: "--report", what: "report" };
+const VSA_FILE: OutputFile = { option: "--vsa", what: "verification summary" };
+
+function writeError(file: OutputFile, filePath: string, error: unknown): ToolError {
   if (error instanceof ToolError) {
     return error;
   }
   const detail = error instanceof Error ? error.message : String(error);
-  return new ToolError(`could not write report to ${filePath}: ${detail}`);
+  return new ToolError(`could not write ${file.what} to ${filePath}: ${detail}`);
 }
 
-function validateReportPath(value: string | undefined): string | undefined {
+function validateOutputPath(
+  value: string | undefined,
+  file: OutputFile = REPORT_FILE,
+): string | undefined {
   if (value === undefined) {
     return undefined;
   }
   if (!value.trim() || value.includes("\0")) {
-    throw new ToolError(`--report expects a file path, got ${JSON.stringify(value)}`);
+    throw new ToolError(`${file.option} expects a file path, got ${JSON.stringify(value)}`);
   }
   try {
     const dir = path.dirname(value);
@@ -106,7 +122,7 @@ function validateReportPath(value: string | undefined): string | undefined {
     try {
       const existing = statSync(value);
       if (existing.isDirectory()) {
-        throw new ToolError(`could not write report to ${value}: path is a directory`);
+        throw new ToolError(`could not write ${file.what} to ${value}: path is a directory`);
       }
       accessSync(value, constants.W_OK);
     } catch (error) {
@@ -115,17 +131,17 @@ function validateReportPath(value: string | undefined): string | undefined {
       }
     }
   } catch (error) {
-    throw reportWriteError(value, error);
+    throw writeError(file, value, error);
   }
   return value;
 }
 
-function writeReportFile(filePath: string, jsonText: string): void {
+function writeOutputFile(filePath: string, jsonText: string, file: OutputFile = REPORT_FILE): void {
   try {
     mkdirSync(path.dirname(filePath), { recursive: true });
     writeFileSync(filePath, jsonText, "utf8");
   } catch (error) {
-    throw reportWriteError(filePath, error);
+    throw writeError(file, filePath, error);
   }
 }
 
@@ -145,10 +161,12 @@ export async function runCheckCommand(
       "warning: --token is visible in shell history and process lists; prefer npm login (.npmrc), or NPM_TOKEN for registry.npmjs.org\n",
     );
   }
+  let vsaPath: string | undefined;
   try {
     const maxPatchLines = parsePatchLines(options.patchLines);
     const format = resolveFormat(options);
-    const reportPath = validateReportPath(options.report);
+    const reportPath = validateOutputPath(options.report);
+    vsaPath = validateOutputPath(options.vsa, VSA_FILE);
     const report = await deps.runCheck({
       spec,
       toolVersion: pkg.version,
@@ -171,7 +189,15 @@ export async function runCheckCommand(
         ? `${JSON.stringify(report, null, 2)}\n`
         : undefined;
     if (reportPath !== undefined && jsonReport !== undefined) {
-      writeReportFile(reportPath, jsonReport);
+      writeOutputFile(reportPath, jsonReport);
+    }
+    if (vsaPath !== undefined) {
+      // Written for every verdict: a FAILED summary is as true as a PASSED one. It is
+      // unsigned; whoever ran the check decides whether to sign it.
+      const statement = buildVerificationSummary(report, {
+        timeVerified: deps.now?.() ?? new Date(),
+      });
+      writeOutputFile(vsaPath, formatVerificationSummary(statement), VSA_FILE);
     }
     const plainTextReport = formatReport(
       report,
@@ -189,6 +215,11 @@ export async function runCheckCommand(
     return report.verdict.exitCode;
   } catch (error) {
     if (error instanceof ToolError) {
+      if (vsaPath !== undefined) {
+        // No report means no summary. A file left at this path by an earlier run must not be
+        // taken for this run's, least of all by a step that signs whatever is there.
+        rmSync(vsaPath, { force: true });
+      }
       io.stderr(`error: ${error.message}\n`);
       if (options.json || options.format === "json") {
         // A script piping stdout to jq still gets one JSON object; the `error` key

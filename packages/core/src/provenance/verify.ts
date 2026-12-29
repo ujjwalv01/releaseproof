@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { verify } from "sigstore";
 import { errorMessage } from "../errors.js";
 import type { AttestationEntry, AttestationsResponse } from "../fetch/types.js";
@@ -122,6 +123,15 @@ function readTransparencyLog(bundle: Record<string, unknown>): ProvenanceResult[
     return undefined;
   }
   return { logIndex: String(logIndex), integratedTime: String(integratedTime) };
+}
+
+/** SHA-256 of the DSSE payload (the signed in-toto statement), as Rekor records it. */
+function statementSha256(bundle: Record<string, unknown>): string | undefined {
+  const envelope = bundle.dsseEnvelope;
+  const payload = isRecord(envelope) ? envelope.payload : undefined;
+  return typeof payload === "string"
+    ? createHash("sha256").update(Buffer.from(payload, "base64")).digest("hex")
+    : undefined;
 }
 
 /**
@@ -332,6 +342,7 @@ async function verifyProvenanceEntry(
   }
 
   result.transparencyLog = readTransparencyLog(entry.bundle);
+  result.statementSha256 = statementSha256(entry.bundle);
   result.mismatches = crossCheck(certificate, parsed.claim);
   const signerUri = certificate.buildSignerUri ?? certificate.subjectAlternativeName;
   if (signerUri && !signerUri.startsWith(`${sourceRepositoryUri}/`)) {

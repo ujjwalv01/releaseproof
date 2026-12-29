@@ -1,7 +1,8 @@
 name: Action self-test
 
 # Runs the committed action bundle for real: rebuilds a known-good release in Docker on a
-# GitHub-hosted runner and expects MATCHES SOURCE. Never runs on pull_request_target.
+# GitHub-hosted runner and expects MATCHES SOURCE, and a PASSED verification summary for it.
+# Never runs on pull_request_target.
 on:
   push:
     branches: [main]
@@ -32,6 +33,7 @@ jobs:
           commit: ""
           node: "22"
           report-path: releaseproof-report.json
+          vsa-path: releaseproof.vsa.json
 
       - name: Assert the outputs
         env:
@@ -42,6 +44,50 @@ jobs:
           test "$VERDICT" = "matches-source"
           test "$EXIT_CODE" = "0"
           test -s releaseproof-report.json
+
+      # The unsigned verification summary of a real, matching release. Nothing is signed here:
+      # this job has no id-token permission.
+      - name: Assert the verification summary
+        env:
+          VSA_PATH: ${{ steps.check.outputs.vsa-path }}
+          VSA_NAME: ${{ steps.check.outputs.vsa-subject-name }}
+          VSA_DIGEST: ${{ steps.check.outputs.vsa-subject-digest }}
+          VSA_PREDICATE: ${{ steps.check.outputs.vsa-predicate }}
+        run: |
+          test "$VSA_PATH" = "releaseproof.vsa.json"
+          test "$VSA_NAME" = "pkg:npm/sigstore@5.0.0"
+          test "$VSA_DIGEST" = "sha256:3718e9a74a5a824a785b5f3930f767a4efdb052b3d4db65cd7649a5e2aa2f465"
+          node -e '
+            const statement = JSON.parse(require("node:fs").readFileSync(process.env.VSA_PATH, "utf8"));
+            const predicate = JSON.parse(process.env.VSA_PREDICATE);
+            const input = predicate.inputAttestations[0] || {};
+            const facts = {
+              type: statement.predicateType,
+              sameAsOutput: JSON.stringify(statement.predicate) === JSON.stringify(predicate),
+              subject: statement.subject[0].name,
+              result: predicate.verificationResult,
+              levels: predicate.verifiedLevels.join(","),
+              verdict: predicate.releaseproof_verdict,
+              commit: predicate.releaseproof_source.commit,
+              certified: predicate.releaseproof_source.certifiedByProvenance,
+              provenance: input.uri,
+              provenanceDigest: /^[0-9a-f]{64}$/.test(input.digest ? input.digest.sha256 : ""),
+            };
+            console.log(facts);
+            const wanted = {
+              type: "https://slsa.dev/verification_summary/v1",
+              sameAsOutput: true,
+              subject: "pkg:npm/sigstore@5.0.0",
+              result: "PASSED",
+              levels: "RELEASEPROOF_MATCHES_SOURCE,RELEASEPROOF_PROVENANCE_VERIFIED",
+              verdict: "matches-source",
+              commit: "7d2900eca1c22b3f87c13987c8d4b7c9a29b733a",
+              certified: true,
+              provenance: "https://rekor.sigstore.dev/api/v1/log/entries?logIndex=1697019812",
+              provenanceDigest: true,
+            };
+            if (JSON.stringify(facts) !== JSON.stringify(wanted)) process.exit(1);
+          '
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

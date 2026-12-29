@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "releaseproof verification summary",
+  "description": "The in-toto statement that releaseproof check --vsa writes: a SLSA Verification Summary Attestation with releaseproof_ extension fields. See vsa.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["_type", "subject", "predicateType", "predicate"],
+  "properties": {
+    "_type": { "const": "https://in-toto.io/Statement/v1" },
+    "subject": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "digest"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^pkg:npm/" },
+          "digest": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sha256", "sha512"],
+            "properties": {
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "sha512": { "type": "string", "pattern": "^[0-9a-f]{128}$" }
+            }
+          }
+        }
+      }
+    },
+    "predicateType": { "const": "https://slsa.dev/verification_summary/v1" },
+    "predicate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verifier",
+        "timeVerified",
+        "resourceUri",
+        "policy",
+        "inputAttestations",
+        "verificationResult",
+        "verifiedLevels",
+        "releaseproof_verdict",
+        "releaseproof_reportVersion",
+        "releaseproof_findings"
+      ],
+      "properties": {
+        "verifier": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id"],
+          "properties": {
+            "id": { "const": "https://github.com/ujjwalv01/releaseproof" },
+            "version": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["releaseproof"],
+              "properties": { "releaseproof": { "type": "string" } }
+            }
+          }
+        },
+        "timeVerified": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        },
+        "resourceUri": { "type": "string", "pattern": "^pkg:npm/" },
+        "policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["uri"],
+          "properties": {
+            "uri": {
+              "type": "string",
+              "pattern": "^https://github\\.com/ujjwalv01/releaseproof/blob/[^/]+/docs/rules\\.md$"
+            }
+          }
+        },
+        "inputAttestations": {
+          "type": "array",
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["digest"],
+            "properties": {
+              "uri": {
+                "type": "string",
+                "pattern": "^https://rekor\\.sigstore\\.dev/api/v1/log/entries\\?logIndex=[0-9]+$"
+              },
+              "digest": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["sha256"],
+                "properties": { "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+              }
+            }
+          }
+        },
+        "verificationResult": { "enum": ["PASSED", "FAILED"] },
+        "verifiedLevels": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": ["RELEASEPROOF_MATCHES_SOURCE", "RELEASEPROOF_PROVENANCE_VERIFIED", "FAILED"]
+          }
+        },
+        "releaseproof_verdict": {
+          "enum": ["matches-source", "differs-from-source", "could-not-verify"]
+        },
+        "releaseproof_reportVersion": { "type": "integer" },
+        "releaseproof_findings": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["critical", "high", "medium", "low", "info"],
+          "properties": {
+            "critical": { "type": "integer" },
+            "high": { "type": "integer" },
+            "medium": { "type": "integer" },
+            "low": { "type": "integer" },
+            "info": { "type": "integer" }
+          }
+        },
+        "releaseproof_source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "commit", "certifiedByProvenance"],
+          "properties": {
+            "repository": { "type": "string" },
+            "commit": { "type": "string" },
+            "certifiedByProvenance": { "type": "boolean" }
+          }
+        }
+      }
+    }
+  }
+}

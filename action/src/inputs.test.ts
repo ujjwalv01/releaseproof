@@ -132,6 +132,9 @@ describe("parseInputs", () => {
       [{ "report-path": "/tmp/x.json" }, /relative path inside the workspace/],
       [{ "badge-path": "../escape.json" }, /"badge-path" must be a relative path/],
       [{ "badge-path": "/tmp/badge.json" }, /"badge-path" must be a relative path/],
+      [{ "vsa-path": "../escape.json" }, /"vsa-path" must be a relative path/],
+      [{ "vsa-path": "/tmp/vsa.json" }, /"vsa-path" must be a relative path/],
+      [{ "vsa-path": "out\\..\\..\\vsa.json" }, /"vsa-path" must be a relative path/],
     ];
     for (const [values, message] of bad) {
       expect(() => parseInputs(inputs(values), context()), JSON.stringify(values)).toThrow(message);
@@ -172,6 +175,14 @@ describe("parseInputs with a stage id", () => {
   ])("parses rekor input %j to %j", (rekor, expected) => {
     const parsed = parseInputs(inputs({ rekor }), context());
     expect(parsed.rekor).toBe(expected);
+  });
+
+  it("writes no verification summary file unless vsa-path is given", () => {
+    expect(parseInputs(inputs({}), context()).vsaPath).toBeUndefined();
+    expect(parseInputs(inputs({ "vsa-path": "  " }), context()).vsaPath).toBeUndefined();
+    expect(parseInputs(inputs({ "vsa-path": " out/x.vsa.json " }), context()).vsaPath).toBe(
+      "out/x.vsa.json",
+    );
   });
 
   it("does not use a private root as a stage cross-check", () => {

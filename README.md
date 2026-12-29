@@ -88,7 +88,8 @@ stdout (or `--format json`; `--format markdown` prints the Action's Markdown rep
 without the run link), `--report <path>` to also write the JSON report to a file (the path is taken as given and
 parent directories are created; fields are described in [docs/json-report.md](./docs/json-report.md)),
 `--patch-lines <n>` to choose how many diff lines to show per changed file in the text report
-(default `40`; `0` for none), `--offline` to skip refreshing the Sigstore trust root, `--quiet` to suppress progress on
+(default `40`; `0` for none), `--vsa <path>` to write the verdict as an unsigned
+[SLSA verification summary](./docs/vsa.md), `--offline` to skip refreshing the Sigstore trust root, `--quiet` to suppress progress on
 stderr, `--keep-volume` to inspect the build afterwards. Every rule and severity is
 documented in [docs/rules.md](./docs/rules.md).
 
@@ -139,6 +140,47 @@ Set `badge-path` (for example `badge-path: badges/releaseproof.json`) to also wr
 a stale green badge is never left behind. The action only writes the file; commit or publish
 it however you like (GitHub Pages, a gist, an artifact) and point a shield at it, for example
 `https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/<owner>/<repo>/<branch>/badges/releaseproof.json`.
+
+To let others check the verdict later, sign it as a
+[SLSA verification summary](./docs/vsa.md). The action never signs anything itself; it sets
+outputs that a second job of your workflow hands to `actions/attest`, so the job that runs
+the check never holds the permission to sign:
+
+```yaml
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      name: ${{ steps.check.outputs.vsa-subject-name }}
+      digest: ${{ steps.check.outputs.vsa-subject-digest }}
+      predicate: ${{ steps.check.outputs.vsa-predicate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ujjwalv01/releaseproof@<tag> # a release newer than v0.2.2; it has the vsa outputs
+        id: check
+
+  attest:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.verify.outputs.name }}
+          subject-digest: ${{ needs.verify.outputs.digest }}
+          predicate-type: https://slsa.dev/verification_summary/v1
+          predicate: ${{ needs.verify.outputs.predicate }}
+```
+
+Anyone can then run `gh attestation verify <tarball> --repo <owner>/<repo> --predicate-type
+https://slsa.dev/verification_summary/v1`. [docs/vsa.md](./docs/vsa.md) describes the
+statement and what a signed one does and does not prove.
 
 ## Packages
 

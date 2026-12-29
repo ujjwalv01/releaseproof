@@ -55815,7 +55815,7 @@ var require_dist10 = __commonJS({
 });
 
 // src/index.ts
-import { mkdirSync, writeFileSync as writeFileSync2 } from "fs";
+import { mkdirSync, rmSync, writeFileSync as writeFileSync2 } from "fs";
 import path12 from "path";
 
 import * as os from "os";
@@ -64555,6 +64555,7 @@ import { createHash as createHash2 } from "crypto";
 function computeDigests(bytes) {
   const sha512 = createHash2("sha512").update(bytes).digest();
   return {
+    sha256Hex: createHash2("sha256").update(bytes).digest("hex"),
     sha512Hex: sha512.toString("hex"),
     sha512Base64: sha512.toString("base64"),
     sha1Hex: createHash2("sha1").update(bytes).digest("hex")
@@ -64832,7 +64833,7 @@ ${key.key}
 }
 
 // ../packages/core/src/provenance/rekor.ts
-import { createHash as createHash3 } from "crypto";
+import { createHash as createHash4 } from "crypto";
 
 // ../packages/core/src/rules/repository.ts
 function normalizeGithubRepository(value) {
@@ -65180,6 +65181,7 @@ function parseGithubPredicate(statement) {
 
 // ../packages/core/src/provenance/verify.ts
 var import_sigstore = __toESM(require_dist10(), 1);
+import { createHash as createHash3 } from "crypto";
 var GIT_COMMIT_RE2 = /^[0-9a-f]{40}$/;
 var sigstoreVerifier = async (bundle, options) => {
   const verifyOptions = {};
@@ -65223,6 +65225,11 @@ function readTransparencyLog(bundle) {
     return void 0;
   }
   return { logIndex: String(logIndex), integratedTime: String(integratedTime) };
+}
+function statementSha256(bundle) {
+  const envelope = bundle.dsseEnvelope;
+  const payload = isRecord5(envelope) ? envelope.payload : void 0;
+  return typeof payload === "string" ? createHash3("sha256").update(Buffer.from(payload, "base64")).digest("hex") : void 0;
 }
 function signedLogTime(bundle) {
   const material = bundle.verificationMaterial;
@@ -65397,6 +65404,7 @@ async function verifyProvenanceEntry(entry, input, result, verifier, bundleOptio
     );
   }
   result.transparencyLog = readTransparencyLog(entry.bundle);
+  result.statementSha256 = statementSha256(entry.bundle);
   result.mismatches = crossCheck(certificate, parsed.claim);
   const signerUri = certificate.buildSignerUri ?? certificate.subjectAlternativeName;
   if (signerUri && !signerUri.startsWith(`${sourceRepositoryUri}/`)) {
@@ -65623,7 +65631,7 @@ function bundleFromRekorEntry(entry, subject) {
     candidates.push(rebuilt);
   }
   const payload = candidates.find(
-    (candidate) => createHash3("sha256").update(candidate).digest("hex") === payloadHash.value
+    (candidate) => createHash4("sha256").update(candidate).digest("hex") === payloadHash.value
   );
   if (!payload) {
     return {
@@ -65756,7 +65764,7 @@ async function findRekorProvenance(subject, options) {
 }
 
 // ../packages/core/src/rebuild/run.ts
-import { createHash as createHash4, randomBytes } from "crypto";
+import { createHash as createHash5, randomBytes } from "crypto";
 
 function isPlainObject3(value) {
   if (typeof value !== "object" || value === null) {
@@ -74319,7 +74327,7 @@ async function rebuildPackage(source, target, options = {}) {
     if (exported.exitCode !== 0) {
       return fail2(stageFailure("export", exported, exportTimeoutMs));
     }
-    const sha = createHash4("sha256").update(exported.stdout).digest("hex");
+    const sha = createHash5("sha256").update(exported.stdout).digest("hex");
     if (sha !== expectedSha) {
       return fail2(`exported tarball digest ${sha} does not match the build stage's ${expectedSha}`);
     }
@@ -75495,6 +75503,7 @@ async function runCheck(options, deps = defaultDeps) {
       version: artifact.version,
       origin: artifact.origin.kind,
       registry,
+      sha256: artifact.digests.sha256Hex,
       sha512: artifact.digests.sha512Hex,
       files: [...release.entries.values()].filter((entry) => entry.kind !== "directory").length
     },
@@ -75825,6 +75834,67 @@ Verdict: ${verdict.summary}
   return out;
 }
 
+// ../packages/core/src/vsa/vsa.ts
+var IN_TOTO_STATEMENT_TYPE = "https://in-toto.io/Statement/v1";
+var VSA_PREDICATE_TYPE = "https://slsa.dev/verification_summary/v1";
+var VSA_VERIFIER_ID = "https://github.com/ujjwalv01/releaseproof";
+var VSA_LEVEL_MATCHES_SOURCE = "RELEASEPROOF_MATCHES_SOURCE";
+var VSA_LEVEL_PROVENANCE_VERIFIED = "RELEASEPROOF_PROVENANCE_VERIFIED";
+var DEFAULT_REGISTRY2 = "https://registry.npmjs.org/";
+var RULES_PATH = "docs/rules.md";
+function sameRegistry(a2, b2) {
+  return a2.replace(/\/+$/, "") === b2.replace(/\/+$/, "");
+}
+function policyUri(version) {
+  const ref = version && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version) ? `v${version}` : "main";
+  return `${VSA_VERIFIER_ID}/blob/${ref}/${RULES_PATH}`;
+}
+function buildVerificationSummary(report, options) {
+  const { package: pkg, provenance, source, verdict } = report;
+  const purl = toPurl(pkg.name, pkg.version);
+  const passed = verdict.status === "matches-source";
+  const certified = provenance.status === "verified" && source?.verified === true;
+  const inputAttestations = [];
+  if (provenance.status === "verified" && provenance.statementSha256) {
+    const logIndex = provenance.transparencyLog?.logIndex;
+    inputAttestations.push({
+      ...logIndex && /^\d+$/.test(logIndex) ? { uri: `https://rekor.sigstore.dev/api/v1/log/entries?logIndex=${logIndex}` } : {},
+      digest: { sha256: provenance.statementSha256 }
+    });
+  }
+  return {
+    _type: IN_TOTO_STATEMENT_TYPE,
+    subject: [{ name: purl, digest: { sha256: pkg.sha256, sha512: pkg.sha512 } }],
+    predicateType: VSA_PREDICATE_TYPE,
+    predicate: {
+      verifier: {
+        id: VSA_VERIFIER_ID,
+        ...report.releaseproof ? { version: { releaseproof: report.releaseproof } } : {}
+      },
+      timeVerified: options.timeVerified.toISOString().replace(/\.\d{3}Z$/, "Z"),
+      resourceUri: sameRegistry(pkg.registry, DEFAULT_REGISTRY2) ? purl : `${purl}?repository_url=${pkg.registry}`,
+      policy: { uri: policyUri(report.releaseproof) },
+      inputAttestations,
+      verificationResult: passed ? "PASSED" : "FAILED",
+      verifiedLevels: passed ? [VSA_LEVEL_MATCHES_SOURCE, ...certified ? [VSA_LEVEL_PROVENANCE_VERIFIED] : []] : ["FAILED"],
+      releaseproof_verdict: verdict.status,
+      releaseproof_reportVersion: report.reportVersion,
+      releaseproof_findings: verdict.counts,
+      ...source ? {
+        releaseproof_source: {
+          repository: source.repository,
+          commit: source.commit,
+          certifiedByProvenance: certified
+        }
+      } : {}
+    }
+  };
+}
+function formatVerificationSummary(statement) {
+  return `${JSON.stringify(statement, null, 2)}
+`;
+}
+
 // ../packages/cli/package.json
 var package_default = {
   name: "releaseproof",
@@ -75951,6 +76021,12 @@ function parseInputs(getInput2, context4) {
       `Input "badge-path" must be a relative path inside the workspace, got "${badgePathInput}"`
     );
   }
+  const vsaPathInput = getInput2("vsa-path").trim();
+  if (vsaPathInput && (path11.isAbsolute(vsaPathInput) || vsaPathInput.split(/[\\/]/).includes(".."))) {
+    throw new ToolError(
+      `Input "vsa-path" must be a relative path inside the workspace, got "${vsaPathInput}"`
+    );
+  }
   return {
     spec,
     stageId: stageInput || void 0,
@@ -75967,6 +76043,7 @@ function parseInputs(getInput2, context4) {
     issueLabels: getInput2("issue-labels").split(",").map((label) => label.trim()).filter((label) => label !== ""),
     reportPath,
     badgePath: badgePathInput || void 0,
+    vsaPath: vsaPathInput || void 0,
     token: getInput2("token")
   };
 }
@@ -76118,6 +76195,9 @@ async function runAction(io2) {
         io2.writeFile(inputs.badgePath, `${JSON.stringify(renderToolErrorBadge(), null, 2)}
 `);
       }
+      if (inputs.vsaPath) {
+        io2.removeFile(inputs.vsaPath);
+      }
       if (inputs.createIssue) {
         await reportIssue(io2, {
           token: inputs.token,
@@ -76144,6 +76224,14 @@ async function runAction(io2) {
   io2.setOutput("findings", String(report.verdict.findings.length));
   io2.setOutput("highest-severity", sortFindings(report.verdict.findings)[0]?.severity ?? "none");
   io2.setOutput("report-path", inputs.reportPath);
+  const summary2 = buildVerificationSummary(report, { timeVerified: io2.now?.() ?? /* @__PURE__ */ new Date() });
+  if (inputs.vsaPath) {
+    io2.writeFile(inputs.vsaPath, formatVerificationSummary(summary2));
+    io2.setOutput("vsa-path", inputs.vsaPath);
+  }
+  io2.setOutput("vsa-subject-name", summary2.subject[0]?.name ?? "");
+  io2.setOutput("vsa-subject-digest", `sha256:${summary2.subject[0]?.digest.sha256 ?? ""}`);
+  io2.setOutput("vsa-predicate", JSON.stringify(summary2.predicate));
   io2.info(text);
   const markdown = renderMarkdown(report, text, {
     runUrl: io2.context.runUrl,
@@ -76187,6 +76275,9 @@ await runAction({
     const file = path12.join(workspace, relativePath);
     mkdirSync(path12.dirname(file), { recursive: true });
     writeFileSync2(file, contents);
+  },
+  removeFile: (relativePath) => {
+    rmSync(path12.join(workspace, relativePath), { force: true });
   },
   findOpenIssue: async ({ token, title, labels }) => {
     const octokit = getOctokit(token);

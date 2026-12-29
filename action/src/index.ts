@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import * as core from "@actions/core";
 import * as github from "@actions/github";
@@ -30,6 +30,9 @@ await runAction({
     const file = path.join(workspace, relativePath);
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, contents);
+  },
+  removeFile: (relativePath) => {
+    rmSync(path.join(workspace, relativePath), { force: true });
   },
   findOpenIssue: async ({ token, title, labels }) => {
     const octokit = github.getOctokit(token);

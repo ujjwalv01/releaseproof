@@ -36,6 +36,7 @@ export const PAGES = [
   { source: "docs/troubleshooting.md", output: "troubleshooting.html", label: "Troubleshooting" },
   { source: "docs/rules.md", output: "rules.html", label: "Rules" },
   { source: "docs/json-report.md", output: "json-report.html", label: "JSON report" },
+  { source: "docs/vsa.md", output: "vsa.html", label: "Verification summary" },
   {
     source: "docs/real-world-results.md",
     output: "real-world-results.html",

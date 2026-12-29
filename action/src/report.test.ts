@@ -19,6 +19,7 @@ function report(status: CheckReport["verdict"]["status"], exitCode: 0 | 1 | 2): 
       version: "1.0.0",
       origin: "published",
       registry: "https://registry.npmjs.org/",
+      sha256: "cd".repeat(32),
       sha512: "ab".repeat(32),
       files: 3,
     },

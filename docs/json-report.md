@@ -6,6 +6,9 @@ normal stdout output. The GitHub Action writes the
 same report to `releaseproof-report.json` (or the path in its `report-path` input). Use it
 to post-process a check in CI.
 
+`--vsa <path>` writes a different, much smaller file: the verdict as a SLSA verification
+summary that can be signed. See [vsa.md](./vsa.md).
+
 The shape is the `CheckReport` type in
 [`packages/core/src/check/run.ts`](../packages/core/src/check/run.ts). The report holds no
 tarball bytes and nothing secret.
@@ -35,6 +38,7 @@ field marked "optional" below as possibly absent.
 | `version` | string | Package version. |
 | `origin` | `"published"` or `"staged"` | Whether the version is on the registry or still waiting for approval. |
 | `registry` | string | Registry the tarball came from. |
+| `sha256` | string | SHA-256 of the release tarball, in hexadecimal. This is what `gh attestation verify` looks a file up by. |
 | `sha512` | string | SHA-512 of the release tarball, in hexadecimal. |
 | `files` | number | Number of non-directory entries in the release tarball. |
 
@@ -83,6 +87,7 @@ Each entry of `findings`:
 | `signerOutsideRepository` | string, optional | Set when the signing workflow lives outside the source repository (a reusable workflow). |
 | `publishAttestation` | object | Result for the npm publish attestation: `status` (`verified`, `missing` or `invalid`) and optionally `keyid` and `problem`. |
 | `transparencyLog` | object, optional | `logIndex` and `integratedTime`, both strings. |
+| `statementSha256` | string, optional | SHA-256 of the signed in-toto statement of the verified provenance, in hexadecimal: the payload hash its Rekor entry records. Only present when the provenance verified. |
 | `attestationSource` | string, optional | `"rekor"` when the registry hid the provenance (a staged version) and it was found in the Rekor transparency log by the tarball's digest instead. Absent when the registry served it. |
 
 | `provenance.status` | Meaning |

@@ -12,6 +12,7 @@ function report(overrides: Partial<CheckReport> = {}): CheckReport {
       version: "5.0.0",
       origin: "published",
       registry: "https://registry.npmjs.org/",
+      sha256: "5e7b6a1c0d2f4e8a9b3c5d7f1a2b4c6d8e0f1a3b5c7d9e1f2a4b6c8d0e2f4a6b",
       sha512:
         "849a897e81bf7b8a8541a6ae40bd3473a27a16b1cb0462ad905bd6dc96d34881053a12eb4a375233f81677fc9439f628fe0b0445e8535c60b5559597fbd5f80e",
       files: 9,

@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 
 export interface Digests {
+  /** Hex SHA-256, the form `gh attestation verify` looks a file up by. */
+  sha256Hex: string;
   /** Hex SHA-512, the form used in attestation subjects. */
   sha512Hex: string;
   /** Base64 SHA-512, the form used in `dist.integrity` (`sha512-…`). */
@@ -12,6 +14,7 @@ export interface Digests {
 export function computeDigests(bytes: Uint8Array): Digests {
   const sha512 = createHash("sha512").update(bytes).digest();
   return {
+    sha256Hex: createHash("sha256").update(bytes).digest("hex"),
     sha512Hex: sha512.toString("hex"),
     sha512Base64: sha512.toString("base64"),
     sha1Hex: createHash("sha1").update(bytes).digest("hex"),

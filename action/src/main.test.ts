@@ -15,6 +15,7 @@ function reportWith(status: CheckReport["verdict"]["status"], exitCode: 0 | 1 | 
       version: "1.2.3",
       origin: "published",
       registry: "https://registry.npmjs.org/",
+      sha256: "cd".repeat(32),
       sha512: "ab".repeat(32),
       files: 3,
     },
@@ -57,6 +58,7 @@ function fakeIo(
     warnings: [] as string[],
     summaries: [] as string[],
     files: {} as Record<string, string>,
+    removed: [] as string[],
     issues: [] as Array<{
       number: number;
       url: string;
@@ -93,6 +95,10 @@ function fakeIo(
     },
     writeFile: (relativePath, contents) => {
       io.files[relativePath] = contents;
+    },
+    removeFile: (relativePath) => {
+      delete io.files[relativePath];
+      io.removed.push(relativePath);
     },
     findOpenIssue: async ({ title, labels }) => {
       const match = io.issues.find(
@@ -507,5 +513,83 @@ describe("selectReusableIssue", () => {
       number: 14,
       url: "https://github.com/ujjwalv01/releaseproof/issues/14",
     });
+  });
+});
+
+describe("runAction: the verification summary (#250)", () => {
+  const now = () => new Date("2026-12-29T00:10:52.345Z");
+
+  it("sets the outputs actions/attest needs after every completed check, and signs nothing", async () => {
+    const { io, actionIo } = fakeIo({}, async () => reportWith("matches-source", 0), { now });
+    await runAction(actionIo);
+    expect(io.outputs["vsa-subject-name"]).toBe("pkg:npm/releaseproof@1.2.3");
+    expect(io.outputs["vsa-subject-digest"]).toBe(`sha256:${"cd".repeat(32)}`);
+    expect(JSON.parse(io.outputs["vsa-predicate"] ?? "")).toMatchObject({
+      verifier: { id: "https://github.com/ujjwalv01/releaseproof" },
+      timeVerified: "2026-12-29T00:10:52Z",
+      verificationResult: "PASSED",
+      releaseproof_verdict: "matches-source",
+    });
+    // One line, so it can be passed through a workflow expression as it is.
+    expect(io.outputs["vsa-predicate"]).not.toContain("\n");
+    // No file unless vsa-path is given.
+    expect(io.outputs["vsa-path"]).toBeUndefined();
+    expect(Object.keys(io.files)).toEqual(["releaseproof-report.json"]);
+  });
+
+  it.each([
+    ["differs-from-source", 1],
+    ["could-not-verify", 2],
+  ] as const)("says FAILED for %s", async (status, exitCode) => {
+    const { io, actionIo } = fakeIo(
+      { "fail-on": "never" },
+      async () => reportWith(status, exitCode),
+      {
+        now,
+      },
+    );
+    await runAction(actionIo);
+    const predicate = JSON.parse(io.outputs["vsa-predicate"] ?? "");
+    expect(predicate.verificationResult).toBe("FAILED");
+    expect(predicate.verifiedLevels).toEqual(["FAILED"]);
+    expect(predicate.releaseproof_verdict).toBe(status);
+  });
+
+  it("writes the unsigned statement when vsa-path is given, matching the outputs", async () => {
+    const { io, actionIo } = fakeIo(
+      { "vsa-path": "out/releaseproof.vsa.json" },
+      async () => reportWith("matches-source", 0),
+      { now },
+    );
+    await runAction(actionIo);
+    expect(io.outputs["vsa-path"]).toBe("out/releaseproof.vsa.json");
+    const statement = JSON.parse(io.files["out/releaseproof.vsa.json"] ?? "");
+    expect(statement._type).toBe("https://in-toto.io/Statement/v1");
+    expect(statement.predicateType).toBe("https://slsa.dev/verification_summary/v1");
+    expect(statement.predicate).toEqual(JSON.parse(io.outputs["vsa-predicate"] ?? ""));
+    expect(statement.subject).toEqual([
+      {
+        name: io.outputs["vsa-subject-name"],
+        digest: { sha256: "cd".repeat(32), sha512: "ab".repeat(32) },
+      },
+    ]);
+  });
+
+  it("sets none of them when the check itself errors, and removes a summary left by an earlier run", async () => {
+    const { io, actionIo } = fakeIo({ "vsa-path": "x.vsa.json" }, async () => {
+      throw new ToolError("Docker is not available");
+    });
+    io.files["x.vsa.json"] = '{"predicate":{"verificationResult":"PASSED"}}';
+    await runAction(actionIo);
+    expect(Object.keys(io.outputs).filter((name) => name.startsWith("vsa-"))).toEqual([]);
+    expect(io.files["x.vsa.json"]).toBeUndefined();
+    expect(io.removed).toEqual(["x.vsa.json"]);
+
+    // Without vsa-path nothing is removed.
+    const plain = fakeIo({}, async () => {
+      throw new ToolError("Docker is not available");
+    });
+    await runAction(plain.actionIo);
+    expect(plain.io.removed).toEqual([]);
   });
 });
