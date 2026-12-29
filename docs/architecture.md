@@ -117,8 +117,10 @@ of `Finding`, with types in [`types.ts`](../packages/core/src/rules/types.ts). `
 [`manifest.ts`](../packages/core/src/rules/manifest.ts),
 [`files.ts`](../packages/core/src/rules/files.ts),
 [`code.ts`](../packages/core/src/rules/code.ts) and
-[`repository.ts`](../packages/core/src/rules/repository.ts). See [rules.md](rules.md) for the
-rule ids and severities.
+[`repository.ts`](../packages/core/src/rules/repository.ts).
+[`expectations.ts`](../packages/core/src/rules/expectations.ts) holds what the caller said to
+expect of the provenance (`--repo`, `--workflow`, `--ref`) and `refMatches`, which compares a
+ref with a pattern. See [rules.md](rules.md) for the rule ids and severities.
 
 ### `verdict/`
 
