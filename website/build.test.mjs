@@ -327,4 +327,35 @@ describe("build", () => {
     expect(escapedHtml).toContain('<a href="#code-and-link">code and link</a>');
     expect(escapedHtml).toContain('<a href="#third-quote">Third &#34;quote&#34;</a>');
   });
+
+  it("writes a 404.html page with site-root links that works at any URL depth", () => {
+    const sitePath = new URL(SITE_URL).pathname;
+    const html = readFileSync(path.join(outDir, "404.html"), "utf8");
+    expect(html).toContain("Page not found");
+    expect(html).toContain('http-equiv="Content-Security-Policy"');
+    expect(html).not.toContain("<script");
+    expect(html).toContain('<meta name="robots" content="noindex">');
+    expect(html).not.toContain('rel="canonical"');
+    expect(html).not.toContain('property="og:url"');
+    expect(html).not.toContain("Edit this page");
+
+    for (const match of html.matchAll(/<([a-z0-9]+)\b[^>]*?\s(?:href|src)="([^"]*)"/gi)) {
+      const tag = match[1].toLowerCase();
+      const url = match[2].replaceAll("&amp;", "&");
+      if (url.startsWith("#")) {
+        continue;
+      }
+      if (url.startsWith("https://")) {
+        expect(tag).toBe("a");
+        continue;
+      }
+      expect(url.startsWith(sitePath), `${tag} url ${url}`).toBe(true);
+      const rel = url.slice(sitePath.length) || "index.html";
+      expect(existsSync(path.join(outDir, rel)), rel).toBe(true);
+    }
+
+    const sitemap = readFileSync(path.join(outDir, "sitemap.xml"), "utf8");
+    expect(sitemap).not.toContain("404.html");
+    expect(result.pages).toEqual(PAGES.map((p) => p.output));
+  });
 });
