@@ -74,7 +74,8 @@ export function readAttestations(body: unknown): AttestationsResponse | null {
   return { attestations };
 }
 
-function repositoryHint(repository: unknown): string | undefined {
+/** The `repository` of a manifest as one string: the field itself, or its `url`. */
+export function repositoryHint(repository: unknown): string | undefined {
   if (typeof repository === "string") {
     return repository;
   }

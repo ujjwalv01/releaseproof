@@ -12,9 +12,11 @@ import {
 export type FailOn = "non-zero" | "differs" | "never";
 
 export interface ActionInputs {
-  /** Undefined when a stage id is given without a usable package spec. */
+  /** Undefined when a stage id or a tarball is given without a package spec to cross-check. */
   spec: string | undefined;
   stageId: string | undefined;
+  /** Path of a tarball inside the workspace to check instead of a registry version. */
+  tarballPath: string | undefined;
   rekor: boolean;
   /** False skips the rebuild: provenance and rules only, no Docker, never a match. */
   rebuild: boolean;
@@ -105,9 +107,31 @@ export function parseInputs(getInput: GetInput, context: ActionContext): ActionI
       );
     }
   }
-  const manifest = readWorkspaceManifest(context.workspace);
+  const tarballInput = getInput("tarball").trim();
+  if (tarballInput) {
+    if (stageInput) {
+      throw new ToolError(
+        'Inputs "tarball" and "stage" cannot be combined: one check is about one tarball',
+      );
+    }
+    if (path.isAbsolute(tarballInput) || tarballInput.split(/[\\/]/).includes("..")) {
+      throw new ToolError(
+        `Input "tarball" must be a relative path inside the workspace, got "${tarballInput}"`,
+      );
+    }
+  }
   const packageInput = getInput("package").trim();
   const versionInput = getInput("version").trim();
+  // A tarball names its own package and version, so the checkout's package.json is not
+  // consulted: in a monorepo it would be the wrong package. Explicit inputs still cross-check.
+  const manifest: ReturnType<typeof readWorkspaceManifest> = tarballInput
+    ? {}
+    : readWorkspaceManifest(context.workspace);
+  if (tarballInput && Boolean(packageInput) !== Boolean(versionInput)) {
+    throw new ToolError(
+      'With "tarball", set both "package" and "version" to cross-check the file, or neither',
+    );
+  }
   if (
     manifest.private &&
     (!packageInput || !versionInput) &&
@@ -124,7 +148,7 @@ export function parseInputs(getInput: GetInput, context: ActionContext): ActionI
   if (name && version) {
     const parsed = parseSpec(`${name}@${version}`);
     spec = `${parsed.name}@${parsed.version}`;
-  } else if (!stageInput) {
+  } else if (!stageInput && !tarballInput) {
     throw new ToolError(
       'Inputs "package" and "version" are required when the checkout has no package.json with a name and version',
     );
@@ -173,6 +197,7 @@ export function parseInputs(getInput: GetInput, context: ActionContext): ActionI
   return {
     spec,
     stageId: stageInput || undefined,
+    tarballPath: tarballInput ? path.join(context.workspace, tarballInput) : undefined,
     rekor: rekorInput === "true",
     rebuild: rebuildInput === "true",
     repository: repoInput || undefined,

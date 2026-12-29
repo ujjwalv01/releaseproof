@@ -31,7 +31,7 @@ Read it from top to bottom:
 | Line | Meaning |
 | --- | --- |
 | `releaseproof check …` | The heading identifies the package and version being checked; it does not repeat all command-line options. |
-| `Package` | The package/version, registry host, number of non-directory entries in the release tarball, and an abbreviated SHA-512 of that tarball. A staged version also has `staged` beside the registry host. |
+| `Package` | The package/version, registry host, number of non-directory entries in the release tarball, and an abbreviated SHA-512 of that tarball. A staged version also has `staged` beside the registry host; a tarball checked with `--tarball` has `local file <name>` in place of the host. |
 | `Provenance VERIFIED` | The provenance's Sigstore signature and its subject's match to the downloaded tarball were verified; the repository, shortened commit and ref come from the certificate. This verifies the source identity, not that the source is harmless or that the rebuild matches. |
 | `workflow …, trigger …, … runner` | Known certificate details: which workflow built the release, which event triggered it, and whether its runner was GitHub-hosted or self-hosted. Missing details are omitted. |
 | `log https://search.sigstore.dev/…` | A link to the verified bundle's Rekor transparency-log entry by log index, with its integration time in UTC when that time is valid. This is the provenance entry's timestamp, not the time of this check; the line is omitted without a valid log index. |
@@ -170,7 +170,7 @@ In the GitHub Action the input is `rebuild: "false"`. The verdict is then always
 `fail-on: never` and decide on the outputs:
 
 ```yaml
-- uses: ujjwalv01/releaseproof@<tag> # a release newer than v0.2.2; it has the rebuild input
+- uses: ujjwalv01/releaseproof@<tag> # a release newer than v0.3.0; it has the rebuild input
   id: releaseproof
   with:
     rebuild: "false"
@@ -229,6 +229,43 @@ npx releaseproof check --stage <stage-id> --repo https://github.com/<owner>/<rep
 
 ---
 
+## How do I check a package before publishing it (`--tarball`)?
+
+Pack the package, then give releaseproof the file instead of a registry version:
+
+```bash
+npm pack   # or pnpm pack, or yarn pack
+npx releaseproof check --tarball ./<name>-<version>.tgz --repo https://github.com/<owner>/<repo> --commit <sha>
+```
+
+releaseproof reads the file, rebuilds the package in Docker from the commit you named and
+compares the two, with the same rules and exit codes as every other check. The `Package`
+line of the report says `local file <name>` instead of a registry host.
+
+- The package name and version come from the `package.json` inside the tarball. You may add
+  `<name>@<version>` as the package argument; releaseproof then checks that the file really
+  is that package and version.
+- A file on disk has no provenance, so `--repo` and `--commit` name the source. Without them
+  the result is `COULD NOT VERIFY`. A match is reported as MATCHES SOURCE "(named by you, not
+  certified by provenance)", and `provenance-missing` is only an `info` note here, because
+  provenance is created when a package is published.
+- No registry is asked about the package and nothing is sent to the Rekor transparency log.
+  The rebuild still clones the repository and downloads its dependencies inside Docker.
+  `--tarball` cannot be combined with `--stage`, `--registry` or `--token`.
+- The JSON report has the full SHA-512 of the file in `package.sha512`, the same value
+  `sha512sum <file>` prints. A later step can use it to make sure it publishes the very file
+  that was checked (`npm publish ./<name>-<version>.tgz` accepts a tarball).
+- In the GitHub Action, use the `tarball` input, a path inside the workspace. `repo` and
+  `commit` default to the current repository and commit, and `package` and `version` are
+  optional cross-checks.
+
+Use it to learn, before anything is uploaded, whether your build is reproducible and whether
+the tarball is what the commit produces; it also works in pull requests. It does not replace
+checking the staged or published version afterwards: only those checks look at what the
+registry actually holds, and only they can have certified provenance.
+
+---
+
 ## `was not found` right after publishing
 
 `releaseproof check` can report `<package>@<version> was not found` in three common situations:
@@ -265,7 +302,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ujjwalv01/releaseproof@v0.2.2 # or pin the commit SHA of the tag
+      - uses: ujjwalv01/releaseproof@v0.3.0 # or pin the commit SHA of the tag
 ```
 
 If you run `releaseproof check` locally right after publishing, retry after a minute.
@@ -344,7 +381,7 @@ The text report shortens the digest for display. Use `--json` and read `rebuild.
 The GitHub Action accepts the same reference through its `image` input:
 
 ```yaml
-- uses: ujjwalv01/releaseproof@v0.2.2
+- uses: ujjwalv01/releaseproof@v0.3.0
   with:
     image: node@sha256:<64-hex-digest>
 ```
@@ -468,7 +505,7 @@ The text report's `image digest` line shortens the digest, so copy it from the J
 In the GitHub Action, pass the same digest-pinned reference via the `image` input:
 
 ```yaml
-- uses: ujjwalv01/releaseproof@v0.2.2 # or pin the commit SHA of the tag
+- uses: ujjwalv01/releaseproof@v0.3.0 # or pin the commit SHA of the tag
   with:
     package: <pkg>@<version>
     image: node@sha256:<64 hex digits>

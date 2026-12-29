@@ -277,3 +277,78 @@ describe("parseInputs memory", () => {
     );
   });
 });
+
+describe("parseInputs with a tarball", () => {
+  const source = { repo: "https://github.com/ujjwalv01/releaseproof", commit: sha };
+
+  it("takes a path inside the workspace and does not read package.json for the spec", () => {
+    const ctx = context();
+    const parsed = parseInputs(inputs({ ...source, tarball: "dist/releaseproof-1.2.3.tgz" }), ctx);
+    expect(parsed).toMatchObject({
+      tarballPath: path.join(ctx.workspace, "dist/releaseproof-1.2.3.tgz"),
+      stageId: undefined,
+      spec: undefined,
+      repository: "https://github.com/ujjwalv01/releaseproof",
+      commit: sha,
+    });
+    expect(parseInputs(inputs(source), ctx).tarballPath).toBeUndefined();
+  });
+
+  it("works under a private monorepo root, which says nothing about the tarball", () => {
+    const workspace = workspaceWith({ name: "monorepo", version: "0.0.0", private: true });
+    const parsed = parseInputs(
+      inputs({ ...source, tarball: "packages/widgets/widgets-1.4.0.tgz" }),
+      context({ workspace }),
+    );
+    expect(parsed.spec).toBeUndefined();
+    expect(parsed.tarballPath).toBe(path.join(workspace, "packages/widgets/widgets-1.4.0.tgz"));
+  });
+
+  it("uses explicit package and version as a cross-check, and wants both or neither", () => {
+    const both = parseInputs(
+      inputs({ ...source, tarball: "pkg.tgz", package: "@acme/widgets", version: "v1.4.0" }),
+      context(),
+    );
+    expect(both.spec).toBe("@acme/widgets@1.4.0");
+    for (const one of [{ package: "@acme/widgets" }, { version: "1.4.0" }]) {
+      expect(() =>
+        parseInputs(inputs({ ...source, tarball: "pkg.tgz", ...one }), context()),
+      ).toThrow(
+        'With "tarball", set both "package" and "version" to cross-check the file, or neither',
+      );
+    }
+    expect(() =>
+      parseInputs(
+        inputs({ ...source, tarball: "pkg.tgz", package: "widgets", version: "latest" }),
+        context(),
+      ),
+    ).toThrow(/exact version/);
+  });
+
+  it.each(["/tmp/pkg.tgz", "../pkg.tgz", "dist/../../pkg.tgz", "dist\\..\\..\\pkg.tgz", ".."])(
+    "rejects the path %j, which is not inside the workspace",
+    (tarball) => {
+      expect(() => parseInputs(inputs({ ...source, tarball }), context())).toThrow(
+        `Input "tarball" must be a relative path inside the workspace, got "${tarball}"`,
+      );
+    },
+  );
+
+  it("cannot be combined with a stage id", () => {
+    expect(() =>
+      parseInputs(
+        inputs({ ...source, tarball: "pkg.tgz", stage: "123e4567-e89b-12d3-a456-426614174000" }),
+        context(),
+      ),
+    ).toThrow(ToolError);
+  });
+
+  it("still refuses pull_request_target", () => {
+    expect(() =>
+      parseInputs(
+        inputs({ ...source, tarball: "pkg.tgz" }),
+        context({ eventName: "pull_request_target" }),
+      ),
+    ).toThrow(/refuses to run on pull_request_target/);
+  });
+});

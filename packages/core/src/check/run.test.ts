@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { FIXTURE_REPOSITORY, verifiedProvenance } from "../../test/context.js";
 import { packFixture } from "../../test/tarballs.js";
@@ -41,6 +42,11 @@ function depsFor(input: {
         stageId,
         item: { id: stageId, packageName: "@releaseproof/fixture", version: "1.0.0" },
       },
+    }),
+    fetchLocal: async (filePath) => ({
+      ...(await artifactFor(input.release)),
+      origin: { kind: "local", file: path.basename(filePath) },
+      dist: null,
     }),
     fetchRegistryKeys: async () => [],
     verifyProvenance: async () => input.provenance ?? verifiedProvenance(),
@@ -546,10 +552,168 @@ describe("runCheck with a staged version", () => {
     expect(report.verdict.status).toBe("could-not-verify");
   });
 
-  it("needs either a package spec or a stage id", async () => {
+  it("needs a package spec, a stage id or a tarball", async () => {
     await expect(runCheck({}, depsFor({ release: "clean" }))).rejects.toThrow(
-      /Give a package as <name>@<version>, or --stage <id>/,
+      "Give a package as <name>@<version>, --stage <id> for a staged version, or --tarball <file> for a tarball on disk",
     );
+  });
+});
+
+describe("runCheck with a local tarball", () => {
+  const tarballPath = path.join("some", "dir", "fixture-1.0.0.tgz");
+  const named = { repository: FIXTURE_REPOSITORY, commit: "b".repeat(40) };
+
+  it("reads the file and rebuilds from --repo/--commit, marked as not certified", async () => {
+    const deps = depsFor({ release: "clean" });
+    const log = vi.fn();
+    const report = await runCheck({ tarballPath, ...named, log }, deps);
+
+    expect(report.package).toEqual({
+      name: "@releaseproof/fixture",
+      version: "1.0.0",
+      origin: "local",
+      file: "fixture-1.0.0.tgz",
+      sha512: computeDigests(await packFixture("clean")).sha512Hex,
+      files: 5,
+    });
+    expect(report.source).toMatchObject({ ...named, verified: false });
+    expect(deps.calls.rebuild).toHaveLength(1);
+    expect(deps.calls.rebuild[0]).toMatchObject({
+      target: { name: "@releaseproof/fixture", version: "1.0.0" },
+    });
+    expect(report.verdict.status).toBe("matches-source");
+    expect(report.verdict.exitCode).toBe(0);
+    expect(report.verdict.summary).toContain("(named by you, not certified by provenance)");
+    // No provenance is not a defect of a file that was never published: a note, nothing more.
+    expect(report.verdict.findings.map((f) => `${f.severity}:${f.id}`)).toEqual([
+      "info:provenance-missing",
+    ]);
+    expect(report.provenance).toEqual({
+      status: "missing",
+      problems: ["a local tarball has no provenance"],
+      warnings: [],
+      mismatches: [],
+      publishAttestation: { status: "missing" },
+    });
+    const lines = log.mock.calls.map((c) => c[0]);
+    expect(lines.slice(0, 2)).toEqual([
+      "reading fixture-1.0.0.tgz",
+      "provenance: missing (a local tarball has none)",
+    ]);
+    expect(lines).not.toContain("verifying provenance");
+  });
+
+  it("asks no registry and no transparency log, whatever the other options say", async () => {
+    const unexpected = (what: string) => async () => {
+      throw new Error(`unexpected ${what}`);
+    };
+    const deps: CheckDeps = {
+      ...depsFor({ release: "clean" }),
+      fetchPublished: unexpected("published fetch"),
+      fetchStaged: unexpected("staged fetch"),
+      fetchRegistryKeys: unexpected("registry keys request"),
+      verifyProvenance: unexpected("provenance verification"),
+      findRekorProvenance: unexpected("Rekor lookup"),
+    };
+    const report = await runCheck(
+      {
+        tarballPath,
+        ...named,
+        spec: "@releaseproof/fixture@1.0.0",
+        registry: "https://registry.example.test/",
+        token: "secret-token",
+        rekor: true,
+      },
+      deps,
+    );
+    expect(report.verdict.status).toBe("matches-source");
+    expect(report.package.registry).toBeUndefined();
+    expect(JSON.stringify(report)).not.toContain("secret-token");
+  });
+
+  it("finds what an attacked tarball adds, like a check of a registry version", async () => {
+    const report = await runCheck(
+      { tarballPath, ...named },
+      depsFor({ release: "attacked-postinstall" }),
+    );
+    expect(report.verdict.status).toBe("differs-from-source");
+    expect(report.verdict.exitCode).toBe(1);
+    expect(report.verdict.findings.map((f) => `${f.severity}:${f.id}`)).toEqual([
+      "critical:install-script-added",
+      "high:file-added",
+      "info:provenance-missing",
+    ]);
+  });
+
+  it("cannot verify without --repo and --commit, and never rebuilds or matches", async () => {
+    for (const options of [{}, { repository: FIXTURE_REPOSITORY }]) {
+      const deps = depsFor({ release: "clean" });
+      const report = await runCheck({ tarballPath, ...options }, deps);
+      expect(report.verdict.status).toBe("could-not-verify");
+      expect(report.verdict.exitCode).toBe(2);
+      expect(report.verdict.summary).toContain(
+        "COULD NOT VERIFY: no source to rebuild from: provenance is missing (a local tarball has no provenance)",
+      );
+      expect(report.source).toBeUndefined();
+      expect(deps.calls.rebuild).toHaveLength(0);
+    }
+    await expect(
+      runCheck({ tarballPath, commit: "b".repeat(40) }, depsFor({ release: "clean" })),
+    ).rejects.toThrow(/--commit needs --repo/);
+  });
+
+  it("reports a failed rebuild as could-not-verify", async () => {
+    const report = await runCheck(
+      { tarballPath, ...named },
+      depsFor({
+        release: "clean",
+        rebuild: { status: "failed", failure: "build stage failed", tarball: undefined },
+      }),
+    );
+    expect(report.verdict.status).toBe("could-not-verify");
+    expect(report.diff).toBeUndefined();
+  });
+
+  it("cross-checks the tarball against a package spec when both are given", async () => {
+    const deps = depsFor({ release: "clean" });
+    await expect(
+      runCheck({ tarballPath, ...named, spec: "@releaseproof/fixture@9.9.9" }, deps),
+    ).rejects.toThrow(
+      "fixture-1.0.0.tgz is @releaseproof/fixture@1.0.0, not @releaseproof/fixture@9.9.9",
+    );
+    await expect(
+      runCheck({ tarballPath, ...named, spec: "other-package@1.0.0" }, deps),
+    ).rejects.toThrow("fixture-1.0.0.tgz is @releaseproof/fixture@1.0.0, not other-package@1.0.0");
+    expect(deps.calls.rebuild).toHaveLength(0);
+    const report = await runCheck(
+      { tarballPath, ...named, spec: "@releaseproof/fixture@v1.0.0" },
+      deps,
+    );
+    expect(report.verdict.status).toBe("matches-source");
+  });
+
+  it("rejects an invalid cross-check spec before reading the file", async () => {
+    const fetchLocal = vi.fn<CheckDeps["fetchLocal"]>();
+    await expect(
+      runCheck(
+        { tarballPath, ...named, spec: "fixture@latest" },
+        { ...depsFor({ release: "clean" }), fetchLocal },
+      ),
+    ).rejects.toThrow(/exact version/);
+    expect(fetchLocal).not.toHaveBeenCalled();
+  });
+
+  it("refuses a tarball together with a stage id", async () => {
+    const fetchLocal = vi.fn<CheckDeps["fetchLocal"]>();
+    const fetchStaged = vi.fn<CheckDeps["fetchStaged"]>();
+    await expect(
+      runCheck(
+        { tarballPath, stageId: "123e4567-e89b-12d3-a456-426614174000", ...named },
+        { ...depsFor({ release: "clean" }), fetchLocal, fetchStaged },
+      ),
+    ).rejects.toThrow("--tarball and --stage cannot be combined: one check is about one tarball");
+    expect(fetchLocal).not.toHaveBeenCalled();
+    expect(fetchStaged).not.toHaveBeenCalled();
   });
 });
 
@@ -660,6 +824,9 @@ describe("runCheck: reportVersion and releaseproof metadata (#24)", () => {
         attestations: null,
       }),
       fetchStaged: async () => {
+        throw new Error("unexpected");
+      },
+      fetchLocal: async () => {
         throw new Error("unexpected");
       },
       fetchRegistryKeys: async () => [],

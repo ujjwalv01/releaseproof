@@ -47,23 +47,31 @@ function assertDocumented(fields: Map<string, string[]>, markdown: string): void
 }
 
 describe("docs/json-report.md", () => {
-  it("documents every field in a full runCheck report under its own heading", async () => {
+  async function sampleDeps(): Promise<CheckDeps> {
     const tarball = await packFixture("attacked-postinstall");
-    const deps: CheckDeps = {
+    const artifact = {
+      name: "@releaseproof/fixture",
+      version: "1.0.0",
+      purl: "pkg:npm/%40releaseproof/fixture@1.0.0",
+      tarball,
+      digests: computeDigests(tarball),
+      hints: {},
+      attestations: null,
+    };
+    return {
       fetchPublished: async () => ({
+        ...artifact,
         origin: { kind: "published", registry: "https://registry.npmjs.org/" },
-        name: "@releaseproof/fixture",
-        version: "1.0.0",
-        purl: "pkg:npm/%40releaseproof/fixture@1.0.0",
-        tarball,
-        digests: computeDigests(tarball),
         dist: {},
-        hints: {},
-        attestations: null,
       }),
       fetchStaged: async () => {
         throw new Error("unexpected staged fetch");
       },
+      fetchLocal: async () => ({
+        ...artifact,
+        origin: { kind: "local", file: "fixture-1.0.0.tgz" },
+        dist: null,
+      }),
       fetchRegistryKeys: async () => [],
       verifyProvenance: async () => verifiedProvenance(),
       findRekorProvenance: async () => {
@@ -79,17 +87,38 @@ describe("docs/json-report.md", () => {
         toolVersion: "npm 10.9.9",
       }),
     };
-    const report = await runCheck({ spec: "@releaseproof/fixture@1.0.0" }, deps);
-    expect(report.provenance.status).toBe("verified");
-    expect(report.rebuild?.status).toBe("ok");
-    expect(report.diff?.matches).toBe(false);
+  }
+
+  function fieldsOf(report: CheckReport): Map<string, string[]> {
     const fields = new Map([["top-level", Object.keys(report)]]);
     for (const section of sections.slice(1)) {
       const object = report[section as keyof CheckReport];
       expect(object, `${section} must be present in the sample report`).toBeDefined();
       fields.set(section, Object.keys(object as object));
     }
-    assertDocumented(fields, readFileSync(doc, "utf8"));
+    return fields;
+  }
+
+  it("documents every field in a full runCheck report under its own heading", async () => {
+    const report = await runCheck({ spec: "@releaseproof/fixture@1.0.0" }, await sampleDeps());
+    expect(report.provenance.status).toBe("verified");
+    expect(report.rebuild?.status).toBe("ok");
+    expect(report.diff?.matches).toBe(false);
+    assertDocumented(fieldsOf(report), readFileSync(doc, "utf8"));
+  });
+
+  it("documents every field in the report of a local tarball", async () => {
+    const report = await runCheck(
+      {
+        tarballPath: "fixture-1.0.0.tgz",
+        repository: "https://github.com/ujjwalv01/releaseproof",
+        commit: "b".repeat(40),
+      },
+      await sampleDeps(),
+    );
+    expect(report.package).toMatchObject({ origin: "local", file: "fixture-1.0.0.tgz" });
+    expect(Object.keys(report.package)).not.toContain("registry");
+    assertDocumented(fieldsOf(report), readFileSync(doc, "utf8"));
   });
 
   it("documents the report of a run without a rebuild, and its status", async () => {
@@ -108,6 +137,9 @@ describe("docs/json-report.md", () => {
       }),
       fetchStaged: async () => {
         throw new Error("unexpected staged fetch");
+      },
+      fetchLocal: async () => {
+        throw new Error("unexpected local fetch");
       },
       fetchRegistryKeys: async () => [],
       verifyProvenance: async () => verifiedProvenance(),

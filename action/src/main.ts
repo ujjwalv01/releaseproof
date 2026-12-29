@@ -133,9 +133,11 @@ export async function runAction(io: ActionIo): Promise<void> {
     report = await io.check({
       spec: inputs.spec,
       stageId: inputs.stageId,
+      tarballPath: inputs.tarballPath,
       rekor: inputs.rekor,
       rebuild: inputs.rebuild,
-      registry: inputs.registry,
+      // The registry input has a default, so it is always set; a tarball check asks none.
+      registry: inputs.tarballPath ? undefined : inputs.registry,
       repository: inputs.repository,
       commit: inputs.commit,
       nodeMajor: inputs.nodeMajor,

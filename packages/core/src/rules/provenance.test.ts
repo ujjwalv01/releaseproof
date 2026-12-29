@@ -158,5 +158,37 @@ describe("provenanceRules", () => {
       await fixtureContext("clean", "clean", { provenance, origin: "staged" }),
     );
     expect(staged).toEqual([]);
+    const local = provenanceRules(
+      await fixtureContext("clean", "clean", { provenance, origin: "local" }),
+    );
+    expect(local).toEqual([]);
+  });
+
+  it("reports missing provenance of a local tarball as a note, since it cannot exist before publishing", async () => {
+    const provenance = verifiedProvenance({
+      status: "missing",
+      problems: ["a local tarball has no provenance"],
+      source: undefined,
+      publishAttestation: { status: "missing" },
+    });
+    const local = provenanceRules(
+      await fixtureContext("clean", "clean", { provenance, origin: "local" }),
+    );
+    expect(local).toEqual([
+      {
+        id: "provenance-missing",
+        severity: "info",
+        title: "no provenance",
+        detail:
+          "A tarball on disk has no provenance: it is created when the package is published. Nothing certifies which commit this file was built from, so the source is the one you named.",
+      },
+    ]);
+    // The same status for a version that a registry serves stays something to look at.
+    for (const origin of ["published", "staged"] as const) {
+      const findings = provenanceRules(
+        await fixtureContext("clean", "clean", { provenance, origin }),
+      );
+      expect(findings.map((f) => `${f.severity}:${f.id}`)).toEqual(["medium:provenance-missing"]);
+    }
   });
 });
