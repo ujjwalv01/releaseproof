@@ -64520,9 +64520,32 @@ function resolveToken(registry, options = {}) {
 var NAME_RE = /^(@[A-Za-z0-9-~][A-Za-z0-9-._~]*\/)?[A-Za-z0-9-~][A-Za-z0-9-._~]*$/;
 var VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 var BUILD_METADATA_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\+[0-9A-Za-z.-]+$/;
+var RANGE_RE = /^(?:[*xX]|\d+(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?|\^.+|~.+|>=?.+|<=?.+|==.+|\d+\.\d+\.\d+\s+-\s+\d+\.\d+\.\d+|.+\|\|.+)$/;
+function unsupportedSpecMessage(input, rawVersion) {
+  const targets = rawVersion === void 0 ? [input] : [input, rawVersion];
+  const matches = (re2) => targets.some((t) => re2.test(t));
+  if (matches(/^https?:\/\//i)) {
+    return `"${input}" is a URL; give the package name and exact version instead, for example sigstore@5.0.0`;
+  }
+  if (matches(/^(?:git\+|git:\/\/|ssh:\/\/|github:|gitlab:|bitbucket:)/i) || /^git@[^:\s]+:/.test(input) || rawVersion !== void 0 && /^[^:\s]+:/.test(rawVersion) && input.startsWith("git@")) {
+    return `"${input}" is a git dependency; releaseproof checks a version published to an npm registry, for example sigstore@5.0.0`;
+  }
+  if (matches(/(?:^|@)npm:/i)) {
+    return `"${input}" is an npm: alias; give the real package name and exact version instead, for example sigstore@5.0.0`;
+  }
+  if (matches(/^(?:\.\.?\/|\/|[A-Za-z]:[\\/]|file:)/i) || rawVersion === void 0 && /\.(?:tgz|tar\.gz)$/i.test(input) || rawVersion !== void 0 && /\.(?:tgz|tar\.gz)$/i.test(rawVersion) && !/^\d/.test(rawVersion)) {
+    return `"${input}" is a local file or folder; releaseproof checks a published version, for example sigstore@5.0.0, or a staged one with --stage <id>`;
+  }
+  if (rawVersion !== void 0 && !VERSION_RE.test(rawVersion.trim().replace(/^[v=]/, "")) && RANGE_RE.test(rawVersion.trim())) {
+    return `"${rawVersion}" is a version range; give an exact version such as 1.2.3 (a verdict is about one tarball, so pick one version)`;
+  }
+  return void 0;
+}
 function parseSpec(input) {
   const at2 = input.lastIndexOf("@");
   if (at2 <= 0) {
+    const unsupported = unsupportedSpecMessage(input);
+    if (unsupported) throw new ToolError(unsupported);
     if (input.length <= 214 && NAME_RE.test(input)) {
       throw new ToolError(
         `Give an exact version: ${input}@<version>, for example ${input}@1.2.3 (npm view ${input} version prints the latest)`
@@ -64533,7 +64556,9 @@ function parseSpec(input) {
   const name = input.slice(0, at2);
   const rawVersion = input.slice(at2 + 1);
   if (name.length > 214 || !NAME_RE.test(name)) {
-    throw new ToolError(`Invalid package name "${name}"`);
+    throw new ToolError(
+      unsupportedSpecMessage(input, rawVersion) ?? `Invalid package name "${name}"`
+    );
   }
   const version = rawVersion.replace(/^[v=]/, "");
   if (BUILD_METADATA_RE.test(version)) {
@@ -64542,7 +64567,9 @@ function parseSpec(input) {
     );
   }
   if (!VERSION_RE.test(version)) {
-    throw new ToolError(`Expected an exact version such as 1.2.3, got "${rawVersion}"`);
+    throw new ToolError(
+      unsupportedSpecMessage(input, rawVersion) ?? `Expected an exact version such as 1.2.3, got "${rawVersion}"`
+    );
   }
   return { name, version, purl: toPurl(name, version) };
 }
