@@ -67,6 +67,12 @@ compatible Corepack update applies if a runner ever shows this error.
   data. Never execute them on the host; validate before they touch a shell, a URL or a path.
 - **No telemetry.** Nothing about the user's package leaves their machine.
 
+## Finding your way around the code
+
+[docs/architecture.md](./docs/architecture.md) is a map of the repository: what each folder
+does, the order of the steps in one check, and where the tests and fixtures live. Read it
+before your first change.
+
 ## Adding a rule
 
 Rules live in `packages/core/src/rules/` and are pure functions of the release tarball, the

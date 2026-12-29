@@ -41,6 +41,7 @@ export const PAGES = [
     output: "real-world-results.html",
     label: "Results",
   },
+  { source: "docs/architecture.md", output: "architecture.html", label: "Code map" },
   { source: "docs/design-rebuild.md", output: "design-rebuild.html", label: "Design: rebuild" },
   { source: "docs/design-action.md", output: "design-action.html", label: "Design: Action" },
   { source: "docs/spike-npm.md", output: "spike-npm.html", label: "npm notes" },

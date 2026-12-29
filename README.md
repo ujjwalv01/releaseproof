@@ -203,6 +203,8 @@ On Windows without admin rights, use
 | `packages/core` | Verification logic (private, bundled into the CLI) |
 | `packages/cli` | The `releaseproof` command |
 
+A map of the whole repository, folder by folder, is in [docs/architecture.md](./docs/architecture.md).
+
 ## License
 
 [MIT](./LICENSE) © 2026 Ujjwal Verma
