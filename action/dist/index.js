@@ -1042,14 +1042,14 @@ var require_util = __commonJS({
         }
         const port = url.port != null ? url.port : url.protocol === "https:" ? 443 : 80;
         let origin = url.origin != null ? url.origin : `${url.protocol || ""}//${url.hostname || ""}:${port}`;
-        let path13 = url.path != null ? url.path : `${url.pathname || ""}${url.search || ""}`;
+        let path15 = url.path != null ? url.path : `${url.pathname || ""}${url.search || ""}`;
         if (origin[origin.length - 1] === "/") {
           origin = origin.slice(0, origin.length - 1);
         }
-        if (path13 && path13[0] !== "/") {
-          path13 = `/${path13}`;
+        if (path15 && path15[0] !== "/") {
+          path15 = `/${path15}`;
         }
-        return new URL(`${origin}${path13}`);
+        return new URL(`${origin}${path15}`);
       }
       if (!isHttpOrHttpsPrefixed(url.origin || url.protocol)) {
         throw new InvalidArgumentError("Invalid URL protocol: the URL must start with `http:` or `https:`.");
@@ -1499,39 +1499,39 @@ var require_diagnostics = __commonJS({
       });
       diagnosticsChannel.channel("undici:client:sendHeaders").subscribe((evt) => {
         const {
-          request: { method, path: path13, origin }
+          request: { method, path: path15, origin }
         } = evt;
-        debuglog2("sending request to %s %s/%s", method, origin, path13);
+        debuglog2("sending request to %s %s/%s", method, origin, path15);
       });
       diagnosticsChannel.channel("undici:request:headers").subscribe((evt) => {
         const {
-          request: { method, path: path13, origin },
+          request: { method, path: path15, origin },
           response: { statusCode }
         } = evt;
         debuglog2(
           "received response to %s %s/%s - HTTP %d",
           method,
           origin,
-          path13,
+          path15,
           statusCode
         );
       });
       diagnosticsChannel.channel("undici:request:trailers").subscribe((evt) => {
         const {
-          request: { method, path: path13, origin }
+          request: { method, path: path15, origin }
         } = evt;
-        debuglog2("trailers received from %s %s/%s", method, origin, path13);
+        debuglog2("trailers received from %s %s/%s", method, origin, path15);
       });
       diagnosticsChannel.channel("undici:request:error").subscribe((evt) => {
         const {
-          request: { method, path: path13, origin },
+          request: { method, path: path15, origin },
           error: error2
         } = evt;
         debuglog2(
           "request to %s %s/%s errored - %s",
           method,
           origin,
-          path13,
+          path15,
           error2.message
         );
       });
@@ -1580,9 +1580,9 @@ var require_diagnostics = __commonJS({
         });
         diagnosticsChannel.channel("undici:client:sendHeaders").subscribe((evt) => {
           const {
-            request: { method, path: path13, origin }
+            request: { method, path: path15, origin }
           } = evt;
-          debuglog2("sending request to %s %s/%s", method, origin, path13);
+          debuglog2("sending request to %s %s/%s", method, origin, path15);
         });
       }
       diagnosticsChannel.channel("undici:websocket:open").subscribe((evt) => {
@@ -1644,7 +1644,7 @@ var require_request = __commonJS({
     var kHandler = /* @__PURE__ */ Symbol("handler");
     var Request = class {
       constructor(origin, {
-        path: path13,
+        path: path15,
         method,
         body,
         headers,
@@ -1659,11 +1659,11 @@ var require_request = __commonJS({
         expectContinue,
         servername
       }, handler2) {
-        if (typeof path13 !== "string") {
+        if (typeof path15 !== "string") {
           throw new InvalidArgumentError("path must be a string");
-        } else if (path13[0] !== "/" && !(path13.startsWith("http://") || path13.startsWith("https://")) && method !== "CONNECT") {
+        } else if (path15[0] !== "/" && !(path15.startsWith("http://") || path15.startsWith("https://")) && method !== "CONNECT") {
           throw new InvalidArgumentError("path must be an absolute URL or start with a slash");
-        } else if (invalidPathRegex.test(path13)) {
+        } else if (invalidPathRegex.test(path15)) {
           throw new InvalidArgumentError("invalid request path");
         }
         if (typeof method !== "string") {
@@ -1729,7 +1729,7 @@ var require_request = __commonJS({
         this.completed = false;
         this.aborted = false;
         this.upgrade = upgrade || null;
-        this.path = query ? buildURL(path13, query) : path13;
+        this.path = query ? buildURL(path15, query) : path15;
         this.origin = origin;
         this.idempotent = idempotent == null ? method === "HEAD" || method === "GET" : idempotent;
         this.blocking = blocking == null ? false : blocking;
@@ -6403,7 +6403,7 @@ var require_client_h1 = __commonJS({
       return method !== "GET" && method !== "HEAD" && method !== "OPTIONS" && method !== "TRACE" && method !== "CONNECT";
     }
     function writeH1(client, request3) {
-      const { method, path: path13, host, upgrade, blocking, reset: reset2 } = request3;
+      const { method, path: path15, host, upgrade, blocking, reset: reset2 } = request3;
       let { body, headers, contentLength } = request3;
       const expectsPayload = method === "PUT" || method === "POST" || method === "PATCH" || method === "QUERY" || method === "PROPFIND" || method === "PROPPATCH";
       if (util.isFormDataLike(body)) {
@@ -6484,7 +6484,7 @@ var require_client_h1 = __commonJS({
       if (blocking) {
         socket[kBlocking] = true;
       }
-      let header = `${method} ${path13} HTTP/1.1\r
+      let header = `${method} ${path15} HTTP/1.1\r
 `;
       if (typeof host === "string") {
         header += `host: ${host}\r
@@ -7012,7 +7012,7 @@ var require_client_h2 = __commonJS({
     }
     function writeH2(client, request3) {
       const session = client[kHTTP2Session];
-      const { method, path: path13, host, upgrade, expectContinue, signal, headers: reqHeaders } = request3;
+      const { method, path: path15, host, upgrade, expectContinue, signal, headers: reqHeaders } = request3;
       let { body } = request3;
       if (upgrade) {
         util.errorRequest(client, request3, new Error("Upgrade not supported for H2"));
@@ -7109,7 +7109,7 @@ var require_client_h2 = __commonJS({
         });
         return true;
       }
-      headers[HTTP2_HEADER_PATH] = path13;
+      headers[HTTP2_HEADER_PATH] = path15;
       headers[HTTP2_HEADER_SCHEME] = "https";
       const expectsPayload = method === "PUT" || method === "POST" || method === "PATCH";
       if (body && typeof body.read === "function") {
@@ -7461,9 +7461,9 @@ var require_redirect_handler = __commonJS({
           return this.handler.onHeaders(statusCode, headers, resume2, statusText);
         }
         const { origin, pathname, search } = util.parseURL(new URL(this.location, this.opts.origin && new URL(this.opts.path, this.opts.origin)));
-        const path13 = search ? `${pathname}${search}` : pathname;
+        const path15 = search ? `${pathname}${search}` : pathname;
         this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, this.opts.origin !== origin);
-        this.opts.path = path13;
+        this.opts.path = path15;
         this.opts.origin = origin;
         this.opts.maxRedirections = 0;
         this.opts.query = null;
@@ -8694,10 +8694,10 @@ var require_proxy_agent = __commonJS({
         };
         const {
           origin,
-          path: path13 = "/",
+          path: path15 = "/",
           headers = {}
         } = opts;
-        opts.path = origin + path13;
+        opts.path = origin + path15;
         if (!("host" in headers) && !("Host" in headers)) {
           const { host } = new URL5(origin);
           headers.host = host;
@@ -10656,20 +10656,20 @@ var require_mock_utils = __commonJS({
       }
       return true;
     }
-    function safeUrl(path13) {
-      if (typeof path13 !== "string") {
-        return path13;
+    function safeUrl(path15) {
+      if (typeof path15 !== "string") {
+        return path15;
       }
-      const pathSegments = path13.split("?");
+      const pathSegments = path15.split("?");
       if (pathSegments.length !== 2) {
-        return path13;
+        return path15;
       }
       const qp = new URLSearchParams(pathSegments.pop());
       qp.sort();
       return [...pathSegments, qp.toString()].join("?");
     }
-    function matchKey(mockDispatch2, { path: path13, method, body, headers }) {
-      const pathMatch = matchValue(mockDispatch2.path, path13);
+    function matchKey(mockDispatch2, { path: path15, method, body, headers }) {
+      const pathMatch = matchValue(mockDispatch2.path, path15);
       const methodMatch = matchValue(mockDispatch2.method, method);
       const bodyMatch = typeof mockDispatch2.body !== "undefined" ? matchValue(mockDispatch2.body, body) : true;
       const headersMatch = matchHeaders(mockDispatch2, headers);
@@ -10691,7 +10691,7 @@ var require_mock_utils = __commonJS({
     function getMockDispatch(mockDispatches, key) {
       const basePath = key.query ? buildURL(key.path, key.query) : key.path;
       const resolvedPath = typeof basePath === "string" ? safeUrl(basePath) : basePath;
-      let matchedMockDispatches = mockDispatches.filter(({ consumed }) => !consumed).filter(({ path: path13 }) => matchValue(safeUrl(path13), resolvedPath));
+      let matchedMockDispatches = mockDispatches.filter(({ consumed }) => !consumed).filter(({ path: path15 }) => matchValue(safeUrl(path15), resolvedPath));
       if (matchedMockDispatches.length === 0) {
         throw new MockNotMatchedError(`Mock dispatch not matched for path '${resolvedPath}'`);
       }
@@ -10729,9 +10729,9 @@ var require_mock_utils = __commonJS({
       }
     }
     function buildKey(opts) {
-      const { path: path13, method, body, headers, query } = opts;
+      const { path: path15, method, body, headers, query } = opts;
       return {
-        path: path13,
+        path: path15,
         method,
         body,
         headers,
@@ -11189,10 +11189,10 @@ var require_pending_interceptors_formatter = __commonJS({
       }
       format(pendingInterceptors) {
         const withPrettyHeaders = pendingInterceptors.map(
-          ({ method, path: path13, data: { statusCode }, persist, times, timesInvoked, origin }) => ({
+          ({ method, path: path15, data: { statusCode }, persist, times, timesInvoked, origin }) => ({
             Method: method,
             Origin: origin,
-            Path: path13,
+            Path: path15,
             "Status code": statusCode,
             Persistent: persist ? PERSISTENT : NOT_PERSISTENT,
             Invocations: timesInvoked,
@@ -16048,9 +16048,9 @@ var require_util6 = __commonJS({
         }
       }
     }
-    function validateCookiePath(path13) {
-      for (let i2 = 0; i2 < path13.length; ++i2) {
-        const code = path13.charCodeAt(i2);
+    function validateCookiePath(path15) {
+      for (let i2 = 0; i2 < path15.length; ++i2) {
+        const code = path15.charCodeAt(i2);
         if (code < 32 || // exclude CTLs (0-31)
         code > 126 || // exclude DEL and non-ascii
         code === 59) {
@@ -18954,11 +18954,11 @@ var require_undici = __commonJS({
           if (typeof opts.path !== "string") {
             throw new InvalidArgumentError("invalid opts.path");
           }
-          let path13 = opts.path;
+          let path15 = opts.path;
           if (!opts.path.startsWith("/")) {
-            path13 = `/${path13}`;
+            path15 = `/${path15}`;
           }
-          url = new URL(util.parseOrigin(url).origin + path13);
+          url = new URL(util.parseOrigin(url).origin + path15);
         } else {
           if (!opts) {
             opts = typeof url === "object" ? url : {};
@@ -34768,7 +34768,7 @@ var require_polyfill = __commonJS({
       mkdir: mkdir2,
       readdir: readdir2,
       readlink: readlink2,
-      stat: stat2,
+      stat: stat3,
       symlink: symlink2,
       unlink: unlink2,
       utimes
@@ -34802,8 +34802,8 @@ var require_polyfill = __commonJS({
       );
     }
     function getValidatedPath(fileURLOrPath) {
-      const path13 = fileURLOrPath != null && fileURLOrPath.href && fileURLOrPath.origin ? fileURLToPath4(fileURLOrPath) : fileURLOrPath;
-      return path13;
+      const path15 = fileURLOrPath != null && fileURLOrPath.href && fileURLOrPath.origin ? fileURLToPath4(fileURLOrPath) : fileURLOrPath;
+      return path15;
     }
     async function cpFn(src, dest, opts) {
       if (opts.preserveTimestamps && process.arch === "ia32") {
@@ -34860,7 +34860,7 @@ var require_polyfill = __commonJS({
       return destStat.ino && destStat.dev && destStat.ino === srcStat.ino && destStat.dev === srcStat.dev;
     }
     function getStats(src, dest, opts) {
-      const statFunc = opts.dereference ? (file) => stat2(file, { bigint: true }) : (file) => lstat2(file, { bigint: true });
+      const statFunc = opts.dereference ? (file) => stat3(file, { bigint: true }) : (file) => lstat2(file, { bigint: true });
       return Promise.all([
         statFunc(src),
         statFunc(dest).catch((err) => {
@@ -34881,7 +34881,7 @@ var require_polyfill = __commonJS({
       return getStatsForCopy(destStat, src, dest, opts);
     }
     function pathExists(dest) {
-      return stat2(dest).then(
+      return stat3(dest).then(
         () => true,
         // istanbul ignore next: not sure when this would occur
         (err) => err.code === "ENOENT" ? false : Promise.reject(err)
@@ -34895,7 +34895,7 @@ var require_polyfill = __commonJS({
       }
       let destStat;
       try {
-        destStat = await stat2(destParent, { bigint: true });
+        destStat = await stat3(destParent, { bigint: true });
       } catch (err) {
         if (err.code === "ENOENT") {
           return;
@@ -34912,7 +34912,7 @@ var require_polyfill = __commonJS({
       }
       return checkParentPaths(src, srcStat, destParent);
     }
-    var normalizePathToArray = (path13) => resolve(path13).split(sep2).filter(Boolean);
+    var normalizePathToArray = (path15) => resolve(path15).split(sep2).filter(Boolean);
     function isSrcSubdir(src, dest) {
       const srcArr = normalizePathToArray(src);
       const destArr = normalizePathToArray(dest);
@@ -34931,7 +34931,7 @@ var require_polyfill = __commonJS({
       return getStatsForCopy(destStat, src, dest, opts);
     }
     async function getStatsForCopy(destStat, src, dest, opts) {
-      const statFn = opts.dereference ? stat2 : lstat2;
+      const statFn = opts.dereference ? stat3 : lstat2;
       const srcStat = await statFn(src);
       if (srcStat.isDirectory() && opts.recursive) {
         return onDir(srcStat, destStat, src, dest, opts);
@@ -35015,7 +35015,7 @@ var require_polyfill = __commonJS({
       return chmod2(dest, srcMode);
     }
     async function setDestTimestamps(src, dest) {
-      const updatedSrcStat = await stat2(src);
+      const updatedSrcStat = await stat3(src);
       return utimes(dest, updatedSrcStat.atime, updatedSrcStat.mtime);
     }
     function onDir(srcStat, destStat, src, dest, opts) {
@@ -35067,7 +35067,7 @@ var require_polyfill = __commonJS({
           errno: EINVAL
         });
       }
-      const srcStat = await stat2(src);
+      const srcStat = await stat3(src);
       if (srcStat.isDirectory() && isSrcSubdir(resolvedDest, resolvedSrc)) {
         throw new ERR_FS_CP_SYMLINK_TO_SUBDIRECTORY({
           message: `cannot overwrite ${resolvedDest} with ${resolvedSrc}`,
@@ -35163,9 +35163,9 @@ var require_move_file = __commonJS({
     "use strict";
     var { dirname, join, resolve, relative, isAbsolute } = __require("path");
     var fs5 = __require("fs/promises");
-    var pathExists = async (path13) => {
+    var pathExists = async (path15) => {
       try {
-        await fs5.access(path13);
+        await fs5.access(path15);
         return true;
       } catch (er2) {
         return er2.code !== "ENOENT";
@@ -35249,7 +35249,7 @@ var require_cache_dir = __commonJS({
   "../node_modules/.pnpm/cacache@21.0.1/node_modules/cacache/lib/util/cache-dir.js"(exports, module) {
     "use strict";
     var fs5 = __require("fs/promises");
-    var path13 = __require("path");
+    var path15 = __require("path");
     var tagContent = `Signature: 8a477f597d28d172789f06886806bc55
 # This file is a cache directory tag created by cacache.
 # For information about cache directory tags, see https://bford.info/cachedir/
@@ -35260,7 +35260,7 @@ var require_cache_dir = __commonJS({
     }
     async function writeTag(cache) {
       try {
-        await fs5.writeFile(path13.join(cache, "CACHEDIR.TAG"), tagContent, { flag: "wx" });
+        await fs5.writeFile(path15.join(cache, "CACHEDIR.TAG"), tagContent, { flag: "wx" });
       } catch (err) {
         if (err.code !== "EEXIST") {
           throw err;
@@ -35280,19 +35280,19 @@ var require_tmp = __commonJS({
     var crypto2 = __require("crypto");
     var { withTempDir } = require_lib6();
     var fs5 = __require("fs/promises");
-    var path13 = __require("path");
+    var path15 = __require("path");
     var cacheDir = require_cache_dir();
     module.exports.mkdir = mktmpdir;
     module.exports.tmpName = function tmpName(cache, tmpPrefix) {
       const id = crypto2.randomUUID();
-      return path13.join(cache, "tmp", tmpPrefix ? `${tmpPrefix}-${id}` : id);
+      return path15.join(cache, "tmp", tmpPrefix ? `${tmpPrefix}-${id}` : id);
     };
     async function mktmpdir(cache, opts = {}) {
       const { tmpPrefix } = opts;
-      const tmpDir = path13.join(cache, "tmp");
+      const tmpDir = path15.join(cache, "tmp");
       await cacheDir.mkdir(cache);
       await fs5.mkdir(tmpDir, { recursive: true, owner: "inherit" });
-      const target = `${tmpDir}${path13.sep}${tmpPrefix || ""}`;
+      const target = `${tmpDir}${path15.sep}${tmpPrefix || ""}`;
       return fs5.mkdtemp(target, { owner: "inherit" });
     }
     module.exports.withTmp = withTmp;
@@ -35302,7 +35302,7 @@ var require_tmp = __commonJS({
         opts = {};
       }
       return cacheDir.mkdir(cache).then(
-        () => withTempDir(path13.join(cache, "tmp"), cb, opts)
+        () => withTempDir(path15.join(cache, "tmp"), cb, opts)
       );
     }
   }
@@ -35409,12 +35409,12 @@ var require_path = __commonJS({
     "use strict";
     var contentVer = require_package3()["cache-version"].content;
     var hashToSegments = require_hash_to_segments();
-    var path13 = __require("path");
+    var path15 = __require("path");
     var ssri = require_lib5();
     module.exports = contentPath;
     function contentPath(cache, integrity) {
       const sri = ssri.parse(integrity, { single: true });
-      return path13.join(
+      return path15.join(
         contentDir(cache),
         sri.algorithm,
         ...hashToSegments(sri.hexDigest())
@@ -35422,7 +35422,7 @@ var require_path = __commonJS({
     }
     module.exports.contentDir = contentDir;
     function contentDir(cache) {
-      return path13.join(cache, `content-v${contentVer}`);
+      return path15.join(cache, `content-v${contentVer}`);
     }
   }
 });
@@ -35434,13 +35434,13 @@ var require_entry_index = __commonJS({
     var {
       appendFile: appendFile2,
       mkdir: mkdir2,
-      readFile,
+      readFile: readFile2,
       readdir: readdir2,
       rm: rm2,
       writeFile: writeFile2
     } = __require("fs/promises");
     var { Minipass } = require_commonjs();
-    var path13 = __require("path");
+    var path15 = __require("path");
     var ssri = require_lib5();
     var { tmpName } = require_tmp();
     var cacheDir = require_cache_dir();
@@ -35479,7 +35479,7 @@ var require_entry_index = __commonJS({
       const setup = async () => {
         const target = tmpName(cache, opts.tmpPrefix);
         await cacheDir.mkdir(cache);
-        await mkdir2(path13.dirname(target), { recursive: true });
+        await mkdir2(path15.dirname(target), { recursive: true });
         return {
           target,
           moved: false
@@ -35492,7 +35492,7 @@ var require_entry_index = __commonJS({
       };
       const write = async (tmp2) => {
         await writeFile2(tmp2.target, newIndex, { flag: "wx" });
-        await mkdir2(path13.dirname(bucket), { recursive: true });
+        await mkdir2(path15.dirname(bucket), { recursive: true });
         await moveFile(tmp2.target, bucket);
         tmp2.moved = true;
       };
@@ -35517,7 +35517,7 @@ var require_entry_index = __commonJS({
       };
       try {
         await cacheDir.mkdir(cache);
-        await mkdir2(path13.dirname(bucket), { recursive: true });
+        await mkdir2(path15.dirname(bucket), { recursive: true });
         const stringified = JSON.stringify(entry);
         await appendFile2(bucket, `
 ${hashEntry(stringified)}	${stringified}`);
@@ -35567,17 +35567,17 @@ ${hashEntry(stringified)}	${stringified}`);
         await pMap(
           buckets,
           async (bucket) => {
-            const bucketPath2 = path13.join(indexDir, bucket);
+            const bucketPath2 = path15.join(indexDir, bucket);
             const subbuckets = await readdirOrEmpty(bucketPath2);
             await pMap(
               subbuckets,
               async (subbucket) => {
-                const subbucketPath = path13.join(bucketPath2, subbucket);
+                const subbucketPath = path15.join(bucketPath2, subbucket);
                 const subbucketEntries = await readdirOrEmpty(subbucketPath);
                 await pMap(
                   subbucketEntries,
                   async (entry) => {
-                    const entryPath = path13.join(subbucketPath, entry);
+                    const entryPath = path15.join(subbucketPath, entry);
                     try {
                       const entries = await bucketEntries(entryPath);
                       const reduced = entries.reduce((acc, entry2) => {
@@ -35620,7 +35620,7 @@ ${hashEntry(stringified)}	${stringified}`);
     }
     module.exports.bucketEntries = bucketEntries;
     async function bucketEntries(bucket, filter) {
-      const data = await readFile(bucket, "utf8");
+      const data = await readFile2(bucket, "utf8");
       return _bucketEntries(data, filter);
     }
     function _bucketEntries(data) {
@@ -35646,13 +35646,13 @@ ${hashEntry(stringified)}	${stringified}`);
     }
     module.exports.bucketDir = bucketDir;
     function bucketDir(cache) {
-      return path13.join(cache, `index-v${indexV}`);
+      return path15.join(cache, `index-v${indexV}`);
     }
     module.exports.bucketPath = bucketPath;
     function bucketPath(cache, key) {
       const hashed = hashKey(key);
-      return path13.join.apply(
-        path13,
+      return path15.join.apply(
+        path15,
         [bucketDir(cache)].concat(hashToSegments(hashed))
       );
     }
@@ -36395,17 +36395,17 @@ var require_lib7 = __commonJS({
     var _defaultFlag = /* @__PURE__ */ Symbol("_defaultFlag");
     var _errored = /* @__PURE__ */ Symbol("_errored");
     var ReadStream = class extends Minipass {
-      constructor(path13, opt) {
+      constructor(path15, opt) {
         opt = opt || {};
         super(opt);
         this.readable = true;
         this.writable = false;
-        if (typeof path13 !== "string") {
+        if (typeof path15 !== "string") {
           throw new TypeError("path must be a string");
         }
         this[_errored] = false;
         this[_fd] = typeof opt.fd === "number" ? opt.fd : null;
-        this[_path] = path13;
+        this[_path] = path15;
         this[_readSize] = opt.readSize || 16 * 1024 * 1024;
         this[_reading] = false;
         this[_size] = typeof opt.size === "number" ? opt.size : Infinity;
@@ -36551,7 +36551,7 @@ var require_lib7 = __commonJS({
       }
     };
     var WriteStream = class extends EE {
-      constructor(path13, opt) {
+      constructor(path15, opt) {
         opt = opt || {};
         super(opt);
         this.readable = false;
@@ -36561,7 +36561,7 @@ var require_lib7 = __commonJS({
         this[_ended] = false;
         this[_needDrain] = false;
         this[_queue] = [];
-        this[_path] = path13;
+        this[_path] = path15;
         this[_fd] = typeof opt.fd === "number" ? opt.fd : null;
         this[_mode] = opt.mode === void 0 ? 438 : opt.mode;
         this[_pos] = typeof opt.start === "number" ? opt.start : null;
@@ -36757,16 +36757,16 @@ var require_read = __commonJS({
     var MAX_SINGLE_READ_SIZE = 64 * 1024 * 1024;
     async function read2(cache, integrity, opts = {}) {
       const { size } = opts;
-      const { stat: stat2, cpath, sri } = await withContentSri(cache, integrity, async (cpath2, sri2) => {
-        const stat3 = size ? { size } : await fs5.stat(cpath2);
-        return { stat: stat3, cpath: cpath2, sri: sri2 };
+      const { stat: stat3, cpath, sri } = await withContentSri(cache, integrity, async (cpath2, sri2) => {
+        const stat4 = size ? { size } : await fs5.stat(cpath2);
+        return { stat: stat4, cpath: cpath2, sri: sri2 };
       });
-      if (stat2.size > MAX_SINGLE_READ_SIZE) {
-        return readPipeline(cpath, stat2.size, sri, new Pipeline()).concat();
+      if (stat3.size > MAX_SINGLE_READ_SIZE) {
+        return readPipeline(cpath, stat3.size, sri, new Pipeline()).concat();
       }
       const data = await fs5.readFile(cpath, { encoding: null });
-      if (stat2.size !== data.length) {
-        throw sizeError(stat2.size, data.length);
+      if (stat3.size !== data.length) {
+        throw sizeError(stat3.size, data.length);
       }
       if (!ssri.checkData(data, sri)) {
         throw integrityError(sri, cpath);
@@ -36792,11 +36792,11 @@ var require_read = __commonJS({
       const { size } = opts;
       const stream = new Pipeline();
       Promise.resolve().then(async () => {
-        const { stat: stat2, cpath, sri } = await withContentSri(cache, integrity, async (cpath2, sri2) => {
-          const stat3 = size ? { size } : await fs5.stat(cpath2);
-          return { stat: stat3, cpath: cpath2, sri: sri2 };
+        const { stat: stat3, cpath, sri } = await withContentSri(cache, integrity, async (cpath2, sri2) => {
+          const stat4 = size ? { size } : await fs5.stat(cpath2);
+          return { stat: stat4, cpath: cpath2, sri: sri2 };
         });
-        return readPipeline(cpath, stat2.size, sri, stream);
+        return readPipeline(cpath, stat3.size, sri, stream);
       }).catch((err) => stream.emit("error", err));
       return stream;
     }
@@ -36813,8 +36813,8 @@ var require_read = __commonJS({
       }
       try {
         return await withContentSri(cache, integrity, async (cpath, sri) => {
-          const stat2 = await fs5.stat(cpath);
-          return { size: stat2.size, sri, stat: stat2 };
+          const stat3 = await fs5.stat(cpath);
+          return { size: stat3.size, sri, stat: stat3 };
         });
       } catch (err) {
         if (err.code === "ENOENT") {
@@ -36868,11 +36868,11 @@ var require_read = __commonJS({
       err.code = "EBADSIZE";
       return err;
     }
-    function integrityError(sri, path13) {
-      const err = new Error(`Integrity verification failed for ${sri} (${path13})`);
+    function integrityError(sri, path15) {
+      const err = new Error(`Integrity verification failed for ${sri} (${path15})`);
       err.code = "EINTEGRITY";
       err.sri = sri;
-      err.path = path13;
+      err.path = path15;
       return err;
     }
   }
@@ -37038,7 +37038,7 @@ var require_write = __commonJS({
     var { Minipass } = require_commonjs();
     var Pipeline = require_minipass_pipeline();
     var Flush = require_minipass_flush();
-    var path13 = __require("path");
+    var path15 = __require("path");
     var ssri = require_lib5();
     var cacheDir = require_cache_dir();
     var { tmpName } = require_tmp();
@@ -37160,7 +37160,7 @@ var require_write = __commonJS({
     async function makeTmp(cache, opts) {
       const tmpTarget = tmpName(cache, opts.tmpPrefix);
       await cacheDir.mkdir(cache);
-      await fs5.mkdir(path13.dirname(tmpTarget), { recursive: true });
+      await fs5.mkdir(path15.dirname(tmpTarget), { recursive: true });
       return {
         target: tmpTarget,
         moved: false
@@ -37168,7 +37168,7 @@ var require_write = __commonJS({
     }
     async function moveToDestination(tmp, cache, sri) {
       const destination = contentPath(cache, sri);
-      const destDir = path13.dirname(destination);
+      const destDir = path15.dirname(destination);
       if (moveOperations.has(destination)) {
         return moveOperations.get(destination);
       }
@@ -40297,9 +40297,9 @@ var require_glob = __commonJS({
   "../node_modules/.pnpm/cacache@21.0.1/node_modules/cacache/lib/util/glob.js"(exports, module) {
     "use strict";
     var { glob } = require_index_min2();
-    var path13 = __require("path");
-    var globify = (pattern) => pattern.split(path13.win32.sep).join(path13.posix.sep);
-    module.exports = (path14, options) => glob(globify(path14), options);
+    var path15 = __require("path");
+    var globify = (pattern) => pattern.split(path15.win32.sep).join(path15.posix.sep);
+    module.exports = (path16, options) => glob(globify(path16), options);
   }
 });
 
@@ -40329,7 +40329,7 @@ var require_rm2 = __commonJS({
     var glob = require_glob();
     var index = require_entry_index();
     var memo = require_memoization();
-    var path13 = __require("path");
+    var path15 = __require("path");
     var rmContent = require_rm();
     module.exports = entry;
     module.exports.entry = entry;
@@ -40345,8 +40345,8 @@ var require_rm2 = __commonJS({
     module.exports.all = all;
     async function all(cache) {
       memo.clearMemoized();
-      const paths = await glob(path13.join(cache, "*(content-*|index-*)"), { silent: true, nosort: true });
-      paths.push(path13.join(cache, "CACHEDIR.TAG"));
+      const paths = await glob(path15.join(cache, "*(content-*|index-*)"), { silent: true, nosort: true });
+      paths.push(path15.join(cache, "CACHEDIR.TAG"));
       return Promise.all(paths.map((p2) => rm2(p2, { recursive: true, force: true })));
     }
   }
@@ -40356,9 +40356,9 @@ var require_verify = __commonJS({
   "../node_modules/.pnpm/cacache@21.0.1/node_modules/cacache/lib/verify.js"(exports, module) {
     "use strict";
     var {
-      readFile,
+      readFile: readFile2,
       rm: rm2,
-      stat: stat2,
+      stat: stat3,
       truncate,
       writeFile: writeFile2
     } = __require("fs/promises");
@@ -40367,7 +40367,7 @@ var require_verify = __commonJS({
     var glob = require_glob();
     var index = require_entry_index();
     var cacheDir = require_cache_dir();
-    var path13 = __require("path");
+    var path15 = __require("path");
     var ssri = require_lib5();
     var hasOwnProperty = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
     var verifyOpts = (opts) => ({
@@ -40444,7 +40444,7 @@ var require_verify = __commonJS({
         indexStream.on("end", resolve).on("error", reject);
       });
       const contentDir = contentPath.contentDir(cache);
-      const files = await glob(path13.join(contentDir, "**"), {
+      const files = await glob(path15.join(contentDir, "**"), {
         follow: false,
         nodir: true,
         nosort: true
@@ -40475,7 +40475,7 @@ var require_verify = __commonJS({
             }
           } else {
             stats.reclaimedCount++;
-            const s3 = await stat2(f2);
+            const s3 = await stat3(f2);
             await rm2(f2, { recursive: true, force: true });
             stats.reclaimedSize += s3.size;
           }
@@ -40488,7 +40488,7 @@ var require_verify = __commonJS({
     async function verifyContent(filepath, sri) {
       const contentInfo = {};
       try {
-        const { size } = await stat2(filepath);
+        const { size } = await stat3(filepath);
         contentInfo.size = size;
         contentInfo.valid = true;
         await ssri.checkStream(new fsm.ReadStream(filepath), sri);
@@ -40546,7 +40546,7 @@ var require_verify = __commonJS({
       for (const entry of bucket) {
         const content = contentPath(cache, entry.integrity);
         try {
-          await stat2(content);
+          await stat3(content);
           await index.insert(cache, entry.key, entry.integrity, {
             metadata: entry.metadata,
             size: entry.size,
@@ -40565,16 +40565,16 @@ var require_verify = __commonJS({
     }
     function cleanTmp(cache, opts) {
       opts.log.silly("verify", "cleaning tmp directory");
-      return rm2(path13.join(cache, "tmp"), { recursive: true, force: true });
+      return rm2(path15.join(cache, "tmp"), { recursive: true, force: true });
     }
     async function writeVerifile(cache, opts) {
-      const verifile = path13.join(cache, "_lastverified");
+      const verifile = path15.join(cache, "_lastverified");
       opts.log.silly("verify", "writing verifile to " + verifile);
       return writeFile2(verifile, `${Date.now()}`);
     }
     module.exports.lastRun = lastRun;
     async function lastRun(cache) {
-      const data = await readFile(path13.join(cache, "_lastverified"), { encoding: "utf8" });
+      const data = await readFile2(path15.join(cache, "_lastverified"), { encoding: "utf8" });
       return /* @__PURE__ */ new Date(+data);
     }
   }
@@ -40863,22 +40863,22 @@ var require_matchers = __commonJS({
     };
     var DEEP_HEADER_AUTHORIZATION = {
       type: TYPE_PATH,
-      predicate: ({ path: path13 }) => path13.endsWith(".headers.authorization"),
+      predicate: ({ path: path15 }) => path15.endsWith(".headers.authorization"),
       replacement: "[REDACTED_HEADER_AUTHORIZATION]"
     };
     var DEEP_HEADER_SET_COOKIE = {
       type: TYPE_PATH,
-      predicate: ({ path: path13 }) => path13.endsWith(".headers.set-cookie"),
+      predicate: ({ path: path15 }) => path15.endsWith(".headers.set-cookie"),
       replacement: "[REDACTED_HEADER_SET_COOKIE]"
     };
     var DEEP_HEADER_COOKIE = {
       type: TYPE_PATH,
-      predicate: ({ path: path13 }) => path13.endsWith(".headers.cookie"),
+      predicate: ({ path: path15 }) => path15.endsWith(".headers.cookie"),
       replacement: "[REDACTED_HEADER_COOKIE]"
     };
     var REWRITE_REQUEST = {
       type: TYPE_PATH,
-      predicate: ({ path: path13 }) => path13.endsWith(".request"),
+      predicate: ({ path: path15 }) => path15.endsWith(".request"),
       replacement: (input) => ({
         method: input?.method,
         path: input?.path,
@@ -40888,7 +40888,7 @@ var require_matchers = __commonJS({
     };
     var REWRITE_RESPONSE = {
       type: TYPE_PATH,
-      predicate: ({ path: path13 }) => path13.endsWith(".response"),
+      predicate: ({ path: path15 }) => path15.endsWith(".response"),
       replacement: (input) => ({
         data: input?.data,
         status: input?.status,
@@ -41004,12 +41004,12 @@ var require_utils2 = __commonJS({
       },
       [TYPE_PATH]: (matcher) => (value, ctx) => {
         const rawPath = ctx?.path;
-        const path13 = rawPath.join(".").toLowerCase();
+        const path15 = rawPath.join(".").toLowerCase();
         const { predicate, replacement } = matcher;
         const replace = typeof replacement === "function" ? replacement : () => replacement;
-        const shouldRun = predicate({ rawPath, path: path13 });
+        const shouldRun = predicate({ rawPath, path: path15 });
         if (shouldRun) {
-          value = replace(value, { rawPath, path: path13 });
+          value = replace(value, { rawPath, path: path15 });
         }
         return value;
       }
@@ -49965,7 +49965,7 @@ var require_file2 = __commonJS({
           ...this.unrecognizedFields
         };
       }
-      static fromJSON(path13, data) {
+      static fromJSON(path15, data) {
         const { length, hashes, ...rest } = data;
         if (typeof length !== "number") {
           throw new TypeError("length must be a number");
@@ -49975,7 +49975,7 @@ var require_file2 = __commonJS({
         }
         return new _TargetFile({
           length,
-          path: path13,
+          path: path15,
           hashes,
           unrecognizedFields: rest
         });
@@ -51429,11 +51429,11 @@ var require_commonjs6 = __commonJS({
       return (f2) => f2.length === len && f2 !== "." && f2 !== "..";
     };
     var defaultPlatform = typeof process === "object" && process ? typeof process.env === "object" && process.env && process.env.__MINIMATCH_TESTING_PLATFORM__ || process.platform : "posix";
-    var path13 = {
+    var path15 = {
       win32: { sep: "\\" },
       posix: { sep: "/" }
     };
-    exports.sep = defaultPlatform === "win32" ? path13.win32.sep : path13.posix.sep;
+    exports.sep = defaultPlatform === "win32" ? path15.win32.sep : path15.posix.sep;
     exports.minimatch.sep = exports.sep;
     exports.GLOBSTAR = /* @__PURE__ */ Symbol("globstar **");
     exports.minimatch.GLOBSTAR = exports.GLOBSTAR;
@@ -52657,9 +52657,9 @@ var require_snapshot = __commonJS({
     };
     exports.Snapshot = Snapshot;
     function metaToJSON(meta) {
-      return Object.entries(meta).reduce((acc, [path13, metadata]) => ({
+      return Object.entries(meta).reduce((acc, [path15, metadata]) => ({
         ...acc,
-        [path13]: metadata.toJSON()
+        [path15]: metadata.toJSON()
       }), {});
     }
     function metaFromJSON(data) {
@@ -52668,9 +52668,9 @@ var require_snapshot = __commonJS({
         if (!utils_1.guard.isObjectRecord(data)) {
           throw new TypeError("meta field is malformed");
         } else {
-          meta = Object.entries(data).reduce((acc, [path13, metadata]) => ({
+          meta = Object.entries(data).reduce((acc, [path15, metadata]) => ({
             ...acc,
-            [path13]: file_1.MetaFile.fromJSON(metadata)
+            [path15]: file_1.MetaFile.fromJSON(metadata)
           }), {});
         }
       }
@@ -52850,9 +52850,9 @@ var require_targets = __commonJS({
     };
     exports.Targets = Targets;
     function targetsToJSON(targets) {
-      return Object.entries(targets).reduce((acc, [path13, target]) => ({
+      return Object.entries(targets).reduce((acc, [path15, target]) => ({
         ...acc,
-        [path13]: target.toJSON()
+        [path15]: target.toJSON()
       }), {});
     }
     function targetsFromJSON(data) {
@@ -52861,9 +52861,9 @@ var require_targets = __commonJS({
         if (!utils_1.guard.isObjectRecord(data)) {
           throw new TypeError("targets must be an object");
         } else {
-          targets = Object.entries(data).reduce((acc, [path13, target]) => ({
+          targets = Object.entries(data).reduce((acc, [path15, target]) => ({
             ...acc,
-            [path13]: file_1.TargetFile.fromJSON(path13, target)
+            [path15]: file_1.TargetFile.fromJSON(path15, target)
           }), {});
         }
       }
@@ -53580,14 +53580,14 @@ var require_url = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.join = join;
     var url_1 = __require("url");
-    function join(base, path13) {
-      return new url_1.URL(ensureTrailingSlash(base) + removeLeadingSlash(path13)).toString();
+    function join(base, path15) {
+      return new url_1.URL(ensureTrailingSlash(base) + removeLeadingSlash(path15)).toString();
     }
-    function ensureTrailingSlash(path13) {
-      return path13.endsWith("/") ? path13 : path13 + "/";
+    function ensureTrailingSlash(path15) {
+      return path15.endsWith("/") ? path15 : path15 + "/";
     }
-    function removeLeadingSlash(path13) {
-      return path13.startsWith("/") ? path13.slice(1) : path13;
+    function removeLeadingSlash(path15) {
+      return path15.startsWith("/") ? path15.slice(1) : path15;
     }
   }
 });
@@ -53640,7 +53640,7 @@ var require_updater = __commonJS({
     var models_1 = require_dist6();
     var debug_1 = __importDefault(require_src());
     var fs5 = __importStar(__require("fs"));
-    var path13 = __importStar(__require("path"));
+    var path15 = __importStar(__require("path"));
     var package_json_1 = require_package5();
     var config_1 = require_config2();
     var error_1 = require_error7();
@@ -53712,7 +53712,7 @@ var require_updater = __commonJS({
         const consistentSnapshot = this.trustedSet.root.signed.consistentSnapshot;
         if (consistentSnapshot && this.config.prefixTargetsWithHash) {
           const hashes = Object.values(targetInfo.hashes);
-          const { dir, base } = path13.parse(targetFilePath);
+          const { dir, base } = path15.parse(targetFilePath);
           const filename = `${hashes[0]}.${base}`;
           targetFilePath = dir ? `${dir}/${filename}` : filename;
         }
@@ -53739,7 +53739,7 @@ var require_updater = __commonJS({
         return;
       }
       loadLocalMetadata(fileName) {
-        const filePath = path13.join(this.dir, `${fileName}.json`);
+        const filePath = path15.join(this.dir, `${fileName}.json`);
         log("READ %s", filePath);
         return fs5.readFileSync(filePath);
       }
@@ -53886,12 +53886,12 @@ var require_updater = __commonJS({
           throw new error_1.ValueError("Target directory not set");
         }
         const filePath = encodeURIComponent(targetInfo.path);
-        return path13.join(this.targetDir, filePath);
+        return path15.join(this.targetDir, filePath);
       }
       persistMetadata(metaDataName, bytesData) {
         const encodedName = encodeURIComponent(metaDataName);
         try {
-          const filePath = path13.join(this.dir, `${encodedName}.json`);
+          const filePath = path15.join(this.dir, `${encodedName}.json`);
           log("WRITE %s", filePath);
           fs5.writeFileSync(filePath, bytesData.toString("utf8"));
         } catch (error2) {
@@ -53999,13 +53999,13 @@ var require_target = __commonJS({
     var fs_1 = __importDefault(__require("fs"));
     var error_1 = require_error8();
     async function readTarget(tuf, targetPath) {
-      const path13 = await getTargetPath(tuf, targetPath);
+      const path15 = await getTargetPath(tuf, targetPath);
       return new Promise((resolve, reject) => {
-        fs_1.default.readFile(path13, "utf-8", (err, data) => {
+        fs_1.default.readFile(path15, "utf-8", (err, data) => {
           if (err) {
             reject(new error_1.TUFError({
               code: "TUF_READ_TARGET_ERROR",
-              message: `error reading target ${path13}`,
+              message: `error reading target ${path15}`,
               cause: err
             }));
           } else {
@@ -54031,19 +54031,19 @@ var require_target = __commonJS({
           message: `target ${target} not found`
         });
       }
-      let path13 = await tuf.findCachedTarget(targetInfo);
-      if (!path13) {
+      let path15 = await tuf.findCachedTarget(targetInfo);
+      if (!path15) {
         try {
-          path13 = await tuf.downloadTarget(targetInfo);
+          path15 = await tuf.downloadTarget(targetInfo);
         } catch (err) {
           throw new error_1.TUFError({
             code: "TUF_DOWNLOAD_TARGET_ERROR",
-            message: `error downloading target ${path13}`,
+            message: `error downloading target ${path15}`,
             cause: err
           });
         }
       }
-      return path13;
+      return path15;
     }
   }
 });
@@ -54512,15 +54512,15 @@ var require_certificate = __commonJS({
       sort() {
         const leafCert = this.untrustedCert;
         let paths = this.buildPaths(leafCert);
-        paths = paths.filter((path14) => path14.some((cert) => this.trustedCerts.includes(cert)));
+        paths = paths.filter((path16) => path16.some((cert) => this.trustedCerts.includes(cert)));
         if (paths.length === 0) {
           throw new error_1.VerificationError({
             code: "CERTIFICATE_ERROR",
             message: "no trusted certificate path found"
           });
         }
-        const path13 = paths.reduce((prev, curr) => prev.length < curr.length ? prev : curr);
-        return [leafCert, ...path13].slice(0, -1);
+        const path15 = paths.reduce((prev, curr) => prev.length < curr.length ? prev : curr);
+        return [leafCert, ...path15].slice(0, -1);
       }
       // Recursively build all possible paths from the leaf to the root
       buildPaths(certificate) {
@@ -54579,30 +54579,30 @@ var require_certificate = __commonJS({
         });
         return issuers;
       }
-      checkPath(path13) {
-        if (path13.length < 1) {
+      checkPath(path15) {
+        if (path15.length < 1) {
           throw new error_1.VerificationError({
             code: "CERTIFICATE_ERROR",
             message: "certificate chain must contain at least one certificate"
           });
         }
-        const validCAs = path13.slice(1).every((cert) => cert.isCA);
+        const validCAs = path15.slice(1).every((cert) => cert.isCA);
         if (!validCAs) {
           throw new error_1.VerificationError({
             code: "CERTIFICATE_ERROR",
             message: "intermediate certificate is not a CA"
           });
         }
-        for (let i2 = path13.length - 2; i2 >= 0; i2--) {
-          if (!path13[i2].issuer.equals(path13[i2 + 1].subject)) {
+        for (let i2 = path15.length - 2; i2 >= 0; i2--) {
+          if (!path15[i2].issuer.equals(path15[i2 + 1].subject)) {
             throw new error_1.VerificationError({
               code: "CERTIFICATE_ERROR",
               message: "incorrect certificate name chaining"
             });
           }
         }
-        for (let i2 = 0; i2 < path13.length; i2++) {
-          const cert = path13[i2];
+        for (let i2 = 0; i2 < path15.length; i2++) {
+          const cert = path15[i2];
           if (cert.extBasicConstraints?.isCA) {
             const pathLength = cert.extBasicConstraints.pathLenConstraint;
             if (pathLength !== void 0 && pathLength < i2 - 1) {
@@ -54704,13 +54704,13 @@ var require_key4 = __commonJS({
       return { key: key.publicKey };
     }
     function verifyCertificate(leaf, timestamps, trustMaterial) {
-      let path13 = [];
+      let path15 = [];
       timestamps.forEach((timestamp) => {
-        path13 = (0, certificate_1.verifyCertificateChain)(timestamp, leaf, trustMaterial.certificateAuthorities);
+        path15 = (0, certificate_1.verifyCertificateChain)(timestamp, leaf, trustMaterial.certificateAuthorities);
       });
       return {
-        scts: (0, sct_1.verifySCTs)(path13[0], path13[1], trustMaterial.ctlogs),
-        signer: getSigner(path13[0])
+        scts: (0, sct_1.verifySCTs)(path15[0], path15[1], trustMaterial.ctlogs),
+        signer: getSigner(path15[0])
       };
     }
     function getSigner(cert) {
@@ -55816,7 +55816,7 @@ var require_dist10 = __commonJS({
 
 // src/index.ts
 import { mkdirSync, writeFileSync as writeFileSync2 } from "fs";
-import path12 from "path";
+import path14 from "path";
 
 import * as os from "os";
 
@@ -56321,8 +56321,8 @@ var Context = class {
       if (existsSync2(process.env.GITHUB_EVENT_PATH)) {
         this.payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, { encoding: "utf8" }));
       } else {
-        const path13 = process.env.GITHUB_EVENT_PATH;
-        process.stdout.write(`GITHUB_EVENT_PATH ${path13} does not exist${EOL5}`);
+        const path15 = process.env.GITHUB_EVENT_PATH;
+        process.stdout.write(`GITHUB_EVENT_PATH ${path15} does not exist${EOL5}`);
       }
     }
     this.eventName = process.env.GITHUB_EVENT_NAME;
@@ -60450,6 +60450,9 @@ function getOctokit(token, options, ...additionalPlugins) {
   return new GitHubWithPlugins(getOctokitOptions(token, options));
 }
 
+// ../packages/core/src/check/run.ts
+import path12 from "path";
+
 var Diff = class {
   diff(oldStr, newStr, options = {}) {
     let callback;
@@ -60549,16 +60552,16 @@ var Diff = class {
       }
     }
   }
-  addToPath(path13, added, removed, oldPosInc, options) {
-    const last = path13.lastComponent;
+  addToPath(path15, added, removed, oldPosInc, options) {
+    const last = path15.lastComponent;
     if (last && !options.oneChangePerToken && last.added === added && last.removed === removed) {
       return {
-        oldPos: path13.oldPos + oldPosInc,
+        oldPos: path15.oldPos + oldPosInc,
         lastComponent: { count: last.count + 1, added, removed, previousComponent: last.previousComponent }
       };
     } else {
       return {
-        oldPos: path13.oldPos + oldPosInc,
+        oldPos: path15.oldPos + oldPosInc,
         lastComponent: { count: 1, added, removed, previousComponent: last }
       };
     }
@@ -60981,10 +60984,10 @@ function classifyText(a2, b2) {
   }
   return normalizeWhitespace(a2.toString("utf8")) === normalizeWhitespace(b2.toString("utf8")) ? "whitespace" : "content";
 }
-function unifiedDiff(path13, release, rebuild, context4 = 3) {
+function unifiedDiff(path15, release, rebuild, context4 = 3) {
   return createTwoFilesPatch(
-    `rebuild/${path13}`,
-    `release/${path13}`,
+    `rebuild/${path15}`,
+    `release/${path15}`,
     rebuild,
     release,
     void 0,
@@ -61031,18 +61034,18 @@ function compareTarballs(release, rebuild, options = {}) {
     rebuild: summarizeArchive(rebuild)
   };
   const paths = [.../* @__PURE__ */ new Set([...release.entries.keys(), ...rebuild.entries.keys()])].sort();
-  for (const path13 of paths) {
-    const a2 = release.entries.get(path13);
-    const b2 = rebuild.entries.get(path13);
+  for (const path15 of paths) {
+    const a2 = release.entries.get(path15);
+    const b2 = rebuild.entries.get(path15);
     if (a2 && !b2) {
       if (a2.kind !== "directory") {
-        result.onlyInRelease.push({ path: path13, ...summarize(a2) });
+        result.onlyInRelease.push({ path: path15, ...summarize(a2) });
       }
       continue;
     }
     if (b2 && !a2) {
       if (b2.kind !== "directory") {
-        result.onlyInRebuild.push({ path: path13, ...summarize(b2) });
+        result.onlyInRebuild.push({ path: path15, ...summarize(b2) });
       }
       continue;
     }
@@ -61055,14 +61058,14 @@ function compareTarballs(release, rebuild, options = {}) {
       continue;
     }
     if (a2.kind !== b2.kind) {
-      result.changed.push({ path: path13, kind: "type", release: sa, rebuild: sb });
+      result.changed.push({ path: path15, kind: "type", release: sa, rebuild: sb });
       continue;
     }
     if (a2.kind === "symlink" || a2.kind === "hardlink") {
       if (a2.linkTarget === b2.linkTarget) {
-        result.identical.push(path13);
+        result.identical.push(path15);
       } else {
-        result.changed.push({ path: path13, kind: "content", release: sa, rebuild: sb });
+        result.changed.push({ path: path15, kind: "content", release: sa, rebuild: sb });
       }
       continue;
     }
@@ -61075,21 +61078,21 @@ function compareTarballs(release, rebuild, options = {}) {
         }
         if (a2.content.length <= maxPatchBytes && b2.content.length <= maxPatchBytes) {
           patch = unifiedDiff(
-            path13,
+            path15,
             a2.content.toString("utf8"),
             b2.content.toString("utf8"),
             context4
           );
         }
       }
-      result.changed.push({ path: path13, kind, release: sa, rebuild: sb, patch });
+      result.changed.push({ path: path15, kind, release: sa, rebuild: sb, patch });
       continue;
     }
     if (a2.mode !== b2.mode && a2.mode !== void 0 && b2.mode !== void 0) {
-      result.info.push({ path: path13, kind: "mode", release: sa, rebuild: sb });
+      result.info.push({ path: path15, kind: "mode", release: sa, rebuild: sb });
       continue;
     }
-    result.identical.push(path13);
+    result.identical.push(path15);
   }
   result.matches = result.onlyInRelease.length === 0 && result.onlyInRebuild.length === 0 && result.changed.length === 0 && result.problems.release.length === 0 && result.problems.rebuild.length === 0;
   return result;
@@ -64204,19 +64207,18 @@ function readTarball(bytes, limits = DEFAULT_TARBALL_LIMITS) {
     if (relative.length === 0) {
       continue;
     }
-    const path13 = relative.join("/");
-    if (entries.has(path13)) {
-      problems.push(`duplicate entry "${path13}"`);
+    const path15 = relative.join("/");
+    if (entries.has(path15)) {
+      problems.push(`duplicate entry "${path15}"`);
     }
-    entries.set(path13, { ...entry, path: path13 });
+    entries.set(path15, { ...entry, path: path15 });
   }
   return { prefix, entries, problems, totalBytes, limitReached: stopped };
 }
 
-// ../packages/core/src/registry/auth.ts
-import { readFileSync as readFileSync2 } from "fs";
-import { homedir } from "os";
-import path from "path";
+// ../packages/core/src/fetch/local.ts
+import { readFile, stat as stat2 } from "fs/promises";
+import path2 from "path";
 
 // ../packages/core/src/registry/client.ts
 var DEFAULT_REGISTRY = "https://registry.npmjs.org/";
@@ -64244,11 +64246,11 @@ function normalizeRegistry(registry = DEFAULT_REGISTRY) {
   url.hash = "";
   return url.href;
 }
-function registryUrl(registry, path13) {
-  if (!path13.startsWith("/")) {
-    throw new ToolError(`Registry path must start with "/": "${path13}"`);
+function registryUrl(registry, path15) {
+  if (!path15.startsWith("/")) {
+    throw new ToolError(`Registry path must start with "/": "${path15}"`);
   }
-  return normalizeRegistry(registry) + path13.slice(1);
+  return normalizeRegistry(registry) + path15.slice(1);
 }
 var RETRYABLE_STATUSES = /* @__PURE__ */ new Set([429, 502, 503, 504]);
 var RETRY_DELAYS_MS = [1e3, 3e3];
@@ -64312,8 +64314,8 @@ async function fetchWithRetry(url, init, options) {
   }
   throw new ToolError(`Request to ${url} failed: ${errorMessage(lastError)}`, { cause: lastError });
 }
-async function request2(path13, accept, options) {
-  const url = registryUrl(options.registry, path13);
+async function request2(path15, accept, options) {
+  const url = registryUrl(options.registry, path15);
   const headers = { accept, "user-agent": "releaseproof" };
   if (options.token) {
     const target = new URL(url);
@@ -64336,9 +64338,9 @@ async function request2(path13, accept, options) {
     }
   );
 }
-function describeStatus(response, path13, authHint) {
+function describeStatus(response, path15, authHint) {
   const hint = response.status === 401 || response.status === 403 ? ` (${authHint ?? "check your npm token and its permissions"})` : "";
-  return `Registry returned HTTP ${response.status} for ${path13}${hint}`;
+  return `Registry returned HTTP ${response.status} for ${path15}${hint}`;
 }
 function formatLimit(maxBytes) {
   const mib = maxBytes / (1024 * 1024);
@@ -64390,37 +64392,386 @@ async function readResponseBytes(response, maxBytes, label) {
   }
   return Buffer.concat(chunks, total);
 }
-async function registryJson(path13, options = {}) {
-  const response = await request2(path13, "application/json", options);
+async function registryJson(path15, options = {}) {
+  const response = await request2(path15, "application/json", options);
   if (response.status === 404) {
     return null;
   }
   if (!response.ok) {
-    throw new ToolError(describeStatus(response, path13, options.authHint));
+    throw new ToolError(describeStatus(response, path15, options.authHint));
   }
   const bytes = await readResponseBytes(
     response,
     MAX_REGISTRY_JSON_BYTES,
-    `registry response for ${path13}`
+    `registry response for ${path15}`
   );
   try {
     return JSON.parse(bytes.toString("utf8"));
   } catch (error2) {
-    throw new ToolError(`Registry returned invalid JSON for ${path13}`, { cause: error2 });
+    throw new ToolError(`Registry returned invalid JSON for ${path15}`, { cause: error2 });
   }
 }
-async function registryBytes(path13, options = {}) {
-  const response = await request2(path13, "application/octet-stream", {
+async function registryBytes(path15, options = {}) {
+  const response = await request2(path15, "application/octet-stream", {
     ...options,
     timeoutMs: options.timeoutMs ?? 3e5
   });
   if (!response.ok) {
-    throw new ToolError(describeStatus(response, path13, options.authHint));
+    throw new ToolError(describeStatus(response, path15, options.authHint));
   }
-  return readResponseBytes(response, MAX_REGISTRY_BYTES, `registry response for ${path13}`);
+  return readResponseBytes(response, MAX_REGISTRY_BYTES, `registry response for ${path15}`);
+}
+
+// ../packages/core/src/registry/spec.ts
+var NAME_RE = /^(@[A-Za-z0-9-~][A-Za-z0-9-._~]*\/)?[A-Za-z0-9-~][A-Za-z0-9-._~]*$/;
+var VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+var BUILD_METADATA_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\+[0-9A-Za-z.-]+$/;
+function parseSpec(input) {
+  const at2 = input.lastIndexOf("@");
+  if (at2 <= 0) {
+    if (input.length <= 214 && NAME_RE.test(input)) {
+      throw new ToolError(
+        `Give an exact version: ${input}@<version>, for example ${input}@1.2.3 (npm view ${input} version prints the latest)`
+      );
+    }
+    throw new ToolError(`Expected <name>@<version>, got "${input}"`);
+  }
+  const name = input.slice(0, at2);
+  const rawVersion = input.slice(at2 + 1);
+  if (name.length > 214 || !NAME_RE.test(name)) {
+    throw new ToolError(`Invalid package name "${name}"`);
+  }
+  const version = rawVersion.replace(/^[v=]/, "");
+  if (BUILD_METADATA_RE.test(version)) {
+    throw new ToolError(
+      `npm never publishes versions with build metadata ("${rawVersion}"); use ${version.split("+")[0]}`
+    );
+  }
+  if (!VERSION_RE.test(version)) {
+    throw new ToolError(`Expected an exact version such as 1.2.3, got "${rawVersion}"`);
+  }
+  return { name, version, purl: toPurl(name, version) };
+}
+function toPurl(name, version) {
+  return `pkg:npm/${name.replace(/^@/, "%40")}@${version}`;
+}
+
+// ../packages/core/src/rules/manifest.ts
+var INSTALL_SCRIPTS = ["preinstall", "install", "postinstall"];
+var OTHER_LIFECYCLE_SCRIPTS = [
+  "prepare",
+  "prepublish",
+  "preprepare",
+  "postprepare",
+  "prepublishOnly",
+  "prepack",
+  "postpack"
+];
+var DEPENDENCY_FIELDS = [
+  "dependencies",
+  "optionalDependencies",
+  "peerDependencies",
+  "bundleDependencies",
+  "bundledDependencies"
+];
+var ENTRY_POINT_FIELDS = [
+  "main",
+  "module",
+  "browser",
+  "exports",
+  "bin",
+  "types",
+  "typings",
+  "imports"
+];
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function readManifest(tarball) {
+  const entry = tarball.entries.get("package.json");
+  if (entry?.kind !== "file") {
+    return { ok: false, problem: "package.json is missing" };
+  }
+  if (!entry.content) {
+    return { ok: false, problem: "package.json is too large to read" };
+  }
+  try {
+    const parsed = JSON.parse(entry.content.toString("utf8"));
+    return isRecord(parsed) ? { ok: true, manifest: parsed } : { ok: false, problem: "package.json is not an object" };
+  } catch {
+    return { ok: false, problem: "package.json is not valid JSON" };
+  }
+}
+function stringMap(value) {
+  const out = {};
+  if (isRecord(value)) {
+    for (const [key, entry] of Object.entries(value)) {
+      if (typeof entry === "string") {
+        out[key] = entry;
+      }
+    }
+  } else if (Array.isArray(value)) {
+    for (const entry of value) {
+      if (typeof entry === "string") {
+        out[entry] = "*";
+      }
+    }
+  }
+  return out;
+}
+function canonical(value) {
+  return JSON.stringify(
+    value,
+    (_key, entry) => isRecord(entry) ? Object.fromEntries(Object.entries(entry).sort(([a2], [b2]) => a2.localeCompare(b2))) : entry
+  );
+}
+function same(a2, b2) {
+  return canonical(a2) === canonical(b2);
+}
+var NON_REGISTRY_SPEC_PREFIX = /^(?:git\+|git:|git@|github:|gitlab:|bitbucket:|gist:|https?:|file:|link:|npm:)/i;
+var GITHUB_SHORTHAND = /^[a-z0-9_.-]+\/[a-z0-9_.-]+(?:#.+)?$/i;
+function isNonRegistrySpec(range) {
+  const trimmed = range.trim();
+  return NON_REGISTRY_SPEC_PREFIX.test(trimmed) || GITHUB_SHORTHAND.test(trimmed);
+}
+function describeDependency(field, name) {
+  return field === "dependencies" ? name : `${name} (${field})`;
+}
+function manifestRules(context4) {
+  const findings = [];
+  const release = readManifest(context4.release);
+  if (!release.ok) {
+    findings.push({
+      id: "manifest-unreadable",
+      severity: "critical",
+      title: "package.json cannot be read",
+      detail: `${release.problem}. A package that npm cannot read is not a normal release.`,
+      paths: ["package.json"]
+    });
+    return findings;
+  }
+  const rebuild = context4.rebuild ? readManifest(context4.rebuild) : void 0;
+  if (rebuild && !rebuild.ok) {
+    findings.push({
+      id: "rebuild-manifest-unreadable",
+      severity: "high",
+      title: "the rebuilt package.json cannot be read",
+      detail: `${rebuild.problem} in the rebuild, so package.json could not be compared.`,
+      paths: ["package.json"]
+    });
+  }
+  const expected = rebuild?.ok ? rebuild.manifest : void 0;
+  if (expected && same(release.manifest, expected)) {
+    const releaseBytes = context4.release.entries.get("package.json")?.sha256;
+    const rebuildBytes = context4.rebuild?.entries.get("package.json")?.sha256;
+    if (releaseBytes !== rebuildBytes) {
+      findings.push({
+        id: "manifest-formatting-changed",
+        severity: "low",
+        title: "package.json differs only in formatting",
+        detail: "Same fields and values, different bytes (indentation, key order or line endings). Package managers rewrite package.json when they pack, so this is common.",
+        paths: ["package.json"]
+      });
+    }
+  }
+  const releaseScripts = stringMap(release.manifest.scripts);
+  const expectedScripts = expected ? stringMap(expected.scripts) : void 0;
+  for (const name of INSTALL_SCRIPTS) {
+    const command = releaseScripts[name];
+    if (command === void 0) {
+      continue;
+    }
+    if (!expectedScripts) {
+      findings.push({
+        id: "install-script-present",
+        severity: "medium",
+        title: `runs code on install: "${name}"`,
+        detail: `package.json has "${name}": "${command}". It could not be compared with the source, so make sure it is yours.`,
+        paths: ["package.json"],
+        evidence: { script: name, command }
+      });
+    } else if (!(name in expectedScripts)) {
+      findings.push({
+        id: "install-script-added",
+        severity: "critical",
+        title: `install script added: "${name}"`,
+        detail: `The release runs "${command}" on install; the source at this commit has no "${name}" script. This is how malicious releases execute code on every install.`,
+        paths: ["package.json"],
+        evidence: { script: name, command }
+      });
+    } else if (expectedScripts[name] !== command) {
+      findings.push({
+        id: "install-script-changed",
+        severity: "critical",
+        title: `install script changed: "${name}"`,
+        detail: `The release runs "${command}" on install; the source runs "${expectedScripts[name]}".`,
+        paths: ["package.json"],
+        evidence: { script: name, release: command, rebuild: expectedScripts[name] }
+      });
+    } else {
+      findings.push({
+        id: "install-script-present",
+        severity: "info",
+        title: `runs code on install: "${name}" (same as source)`,
+        detail: `package.json has "${name}": "${command}", identical to the source.`,
+        paths: ["package.json"],
+        evidence: { script: name, command }
+      });
+    }
+  }
+  if (expectedScripts) {
+    for (const name of OTHER_LIFECYCLE_SCRIPTS) {
+      const command = releaseScripts[name];
+      if (command === void 0) {
+        continue;
+      }
+      if (!(name in expectedScripts)) {
+        findings.push({
+          id: "lifecycle-script-added",
+          severity: "high",
+          title: `lifecycle script added: "${name}"`,
+          detail: `The release has "${name}": "${command}", which the source does not. It runs in some install and publish flows.`,
+          paths: ["package.json"],
+          evidence: { script: name, command }
+        });
+      } else if (expectedScripts[name] !== command) {
+        findings.push({
+          id: "lifecycle-script-changed",
+          severity: "high",
+          title: `lifecycle script changed: "${name}"`,
+          detail: `"${name}" is "${command}" in the release and "${expectedScripts[name]}" in the source.`,
+          paths: ["package.json"],
+          evidence: { script: name, release: command, rebuild: expectedScripts[name] }
+        });
+      }
+    }
+  }
+  if (expected) {
+    for (const field of DEPENDENCY_FIELDS) {
+      const releaseDeps = stringMap(release.manifest[field]);
+      const expectedDeps = stringMap(expected[field]);
+      for (const [name, range] of Object.entries(releaseDeps)) {
+        if (!(name in expectedDeps)) {
+          findings.push({
+            id: "dependency-added",
+            severity: "high",
+            title: `dependency added: ${describeDependency(field, name)}`,
+            detail: `The release depends on ${name}@${range}; the source does not. New dependencies are a common way to pull in malicious code.`,
+            paths: ["package.json"],
+            evidence: { field, name, range }
+          });
+        } else if (expectedDeps[name] !== range) {
+          const expectedRange = expectedDeps[name];
+          const repointed = isNonRegistrySpec(range) && !isNonRegistrySpec(expectedRange);
+          findings.push({
+            id: "dependency-changed",
+            severity: isNonRegistrySpec(range) && !isNonRegistrySpec(expectedRange) ? "high" : "medium",
+            title: `dependency range changed: ${describeDependency(field, name)}`,
+            detail: repointed ? `${name} is "${range}" in the release and "${expectedRange}" in the source. Repointing a registry dependency to a non-registry URL, local path or package alias can install code the source did not ask for.` : `${name} is "${range}" in the release and "${expectedRange}" in the source.`,
+            paths: ["package.json"],
+            evidence: { field, name, release: range, rebuild: expectedRange }
+          });
+        }
+      }
+      for (const name of Object.keys(expectedDeps)) {
+        if (!(name in releaseDeps)) {
+          findings.push({
+            id: "dependency-removed",
+            severity: "low",
+            title: `dependency removed: ${describeDependency(field, name)}`,
+            detail: `The source depends on ${name}; the release does not.`,
+            paths: ["package.json"],
+            evidence: { field, name }
+          });
+        }
+      }
+    }
+    for (const field of ENTRY_POINT_FIELDS) {
+      if (!same(release.manifest[field], expected[field])) {
+        findings.push({
+          id: "entry-point-changed",
+          severity: "high",
+          title: `entry point changed: "${field}"`,
+          detail: `"${field}" differs between the release and the source, so a different file would run when the package is imported or executed.`,
+          paths: ["package.json"],
+          evidence: { field, release: release.manifest[field], rebuild: expected[field] }
+        });
+      }
+    }
+    const covered = /* @__PURE__ */ new Set([...DEPENDENCY_FIELDS, ...ENTRY_POINT_FIELDS, "scripts"]);
+    const otherFields = [.../* @__PURE__ */ new Set([...Object.keys(release.manifest), ...Object.keys(expected)])].filter((field) => !covered.has(field) && !same(release.manifest[field], expected[field])).sort();
+    if (otherFields.length > 0) {
+      findings.push({
+        id: "manifest-field-changed",
+        severity: "medium",
+        title: `package.json fields differ: ${otherFields.join(", ")}`,
+        detail: "These fields are not the same in the release and the rebuild. Version bumps made by release tooling after the commit show up here; so does anything an attacker edited.",
+        paths: ["package.json"],
+        evidence: Object.fromEntries(
+          otherFields.map((field) => [
+            field,
+            { release: release.manifest[field], rebuild: expected[field] }
+          ])
+        )
+      });
+    }
+    const otherScripts = [
+      .../* @__PURE__ */ new Set([
+        ...Object.keys(releaseScripts),
+        ...expectedScripts ? Object.keys(expectedScripts) : []
+      ])
+    ].filter(
+      (name) => !INSTALL_SCRIPTS.includes(name) && !OTHER_LIFECYCLE_SCRIPTS.includes(name) && releaseScripts[name] !== expectedScripts?.[name]
+    ).sort();
+    if (otherScripts.length > 0) {
+      findings.push({
+        id: "script-changed",
+        severity: "low",
+        title: `other scripts differ: ${otherScripts.join(", ")}`,
+        detail: "These scripts do not run on install, but they differ from the source.",
+        paths: ["package.json"],
+        evidence: Object.fromEntries(
+          otherScripts.map((name) => [
+            name,
+            { release: releaseScripts[name], rebuild: expectedScripts?.[name] }
+          ])
+        )
+      });
+    }
+  }
+  return findings;
+}
+
+// ../packages/core/src/fetch/digests.ts
+import { createHash as createHash2 } from "crypto";
+function computeDigests(bytes) {
+  const sha512 = createHash2("sha512").update(bytes).digest();
+  return {
+    sha512Hex: sha512.toString("hex"),
+    sha512Base64: sha512.toString("base64"),
+    sha1Hex: createHash2("sha1").update(bytes).digest("hex")
+  };
+}
+function sha512FromIntegrity(integrity) {
+  for (const entry of integrity.trim().split(/\s+/)) {
+    if (!entry.startsWith("sha512-")) {
+      continue;
+    }
+    const base64 = entry.slice("sha512-".length).split("?")[0] ?? "";
+    if (Buffer.from(base64, "base64").length === 64) {
+      return base64;
+    }
+  }
+  return void 0;
+}
+function base64ToHex(base64) {
+  return Buffer.from(base64, "base64").toString("hex");
 }
 
 // ../packages/core/src/registry/auth.ts
+import { readFileSync as readFileSync2 } from "fs";
+import { homedir } from "os";
+import path from "path";
 var ENV_TOKEN_NAMES = ["NPM_TOKEN", "NODE_AUTH_TOKEN"];
 function registryKey(registry) {
   const url = new URL(normalizeRegistry(registry));
@@ -64516,75 +64867,15 @@ function resolveToken(registry, options = {}) {
   return void 0;
 }
 
-// ../packages/core/src/registry/spec.ts
-var NAME_RE = /^(@[A-Za-z0-9-~][A-Za-z0-9-._~]*\/)?[A-Za-z0-9-~][A-Za-z0-9-._~]*$/;
-var VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
-var BUILD_METADATA_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\+[0-9A-Za-z.-]+$/;
-function parseSpec(input) {
-  const at2 = input.lastIndexOf("@");
-  if (at2 <= 0) {
-    if (input.length <= 214 && NAME_RE.test(input)) {
-      throw new ToolError(
-        `Give an exact version: ${input}@<version>, for example ${input}@1.2.3 (npm view ${input} version prints the latest)`
-      );
-    }
-    throw new ToolError(`Expected <name>@<version>, got "${input}"`);
-  }
-  const name = input.slice(0, at2);
-  const rawVersion = input.slice(at2 + 1);
-  if (name.length > 214 || !NAME_RE.test(name)) {
-    throw new ToolError(`Invalid package name "${name}"`);
-  }
-  const version = rawVersion.replace(/^[v=]/, "");
-  if (BUILD_METADATA_RE.test(version)) {
-    throw new ToolError(
-      `npm never publishes versions with build metadata ("${rawVersion}"); use ${version.split("+")[0]}`
-    );
-  }
-  if (!VERSION_RE.test(version)) {
-    throw new ToolError(`Expected an exact version such as 1.2.3, got "${rawVersion}"`);
-  }
-  return { name, version, purl: toPurl(name, version) };
-}
-function toPurl(name, version) {
-  return `pkg:npm/${name.replace(/^@/, "%40")}@${version}`;
-}
-
-// ../packages/core/src/fetch/digests.ts
-import { createHash as createHash2 } from "crypto";
-function computeDigests(bytes) {
-  const sha512 = createHash2("sha512").update(bytes).digest();
-  return {
-    sha512Hex: sha512.toString("hex"),
-    sha512Base64: sha512.toString("base64"),
-    sha1Hex: createHash2("sha1").update(bytes).digest("hex")
-  };
-}
-function sha512FromIntegrity(integrity) {
-  for (const entry of integrity.trim().split(/\s+/)) {
-    if (!entry.startsWith("sha512-")) {
-      continue;
-    }
-    const base64 = entry.slice("sha512-".length).split("?")[0] ?? "";
-    if (Buffer.from(base64, "base64").length === 64) {
-      return base64;
-    }
-  }
-  return void 0;
-}
-function base64ToHex(base64) {
-  return Buffer.from(base64, "base64").toString("hex");
-}
-
 // ../packages/core/src/fetch/published.ts
-function isRecord(value) {
+function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function optionalString(value) {
   return typeof value === "string" ? value : void 0;
 }
 function readDist(dist) {
-  if (!isRecord(dist)) {
+  if (!isRecord2(dist)) {
     return {};
   }
   const out = {
@@ -64595,28 +64886,28 @@ function readDist(dist) {
   if (Array.isArray(dist.signatures)) {
     const signatures = [];
     for (const entry of dist.signatures) {
-      if (isRecord(entry) && typeof entry.keyid === "string" && typeof entry.sig === "string") {
+      if (isRecord2(entry) && typeof entry.keyid === "string" && typeof entry.sig === "string") {
         signatures.push({ keyid: entry.keyid, sig: entry.sig });
       }
     }
     out.signatures = signatures;
   }
-  if (isRecord(dist.attestations) && typeof dist.attestations.url === "string") {
+  if (isRecord2(dist.attestations) && typeof dist.attestations.url === "string") {
     const provenance = dist.attestations.provenance;
     out.attestations = {
       url: dist.attestations.url,
-      provenance: isRecord(provenance) && typeof provenance.predicateType === "string" ? { predicateType: provenance.predicateType } : void 0
+      provenance: isRecord2(provenance) && typeof provenance.predicateType === "string" ? { predicateType: provenance.predicateType } : void 0
     };
   }
   return out;
 }
 function readAttestations(body) {
-  if (!isRecord(body) || !Array.isArray(body.attestations)) {
+  if (!isRecord2(body) || !Array.isArray(body.attestations)) {
     return null;
   }
   const attestations = [];
   for (const entry of body.attestations) {
-    if (isRecord(entry) && typeof entry.predicateType === "string" && isRecord(entry.bundle)) {
+    if (isRecord2(entry) && typeof entry.predicateType === "string" && isRecord2(entry.bundle)) {
       attestations.push({ predicateType: entry.predicateType, bundle: entry.bundle });
     } else {
       return null;
@@ -64628,7 +64919,7 @@ function repositoryHint(repository) {
   if (typeof repository === "string") {
     return repository;
   }
-  return isRecord(repository) ? optionalString(repository.url) : void 0;
+  return isRecord2(repository) ? optionalString(repository.url) : void 0;
 }
 function versionPath(spec) {
   return `/${spec.name.replace("/", "%2f")}/${spec.version}`;
@@ -64660,8 +64951,8 @@ async function fetchPublished(input, options = {}) {
       `${specString} was not found on ${registry}. If it was just published, retry in a minute or run the check after the publish job (needs: publish). A staged version that is not approved yet is checked with --stage <id>.${authHint ? ` ${authHint}.` : ""}`
     );
   }
-  if (!isRecord(manifest) || manifest.name !== spec.name || manifest.version !== spec.version) {
-    const got = isRecord(manifest) ? `${String(manifest.name)}@${String(manifest.version)}` : "an unexpected document";
+  if (!isRecord2(manifest) || manifest.name !== spec.name || manifest.version !== spec.version) {
+    const got = isRecord2(manifest) ? `${String(manifest.name)}@${String(manifest.version)}` : "an unexpected document";
     throw new ToolError(`Registry returned ${got} when asked for ${specString}`);
   }
   const dist = readDist(manifest.dist);
@@ -64709,13 +65000,100 @@ async function fetchPublished(input, options = {}) {
   };
 }
 
+// ../packages/core/src/fetch/local.ts
+var UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
+function escapeUnprintable(text) {
+  return text.replace(
+    UNPRINTABLE,
+    (char) => `\\u${(char.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`
+  );
+}
+function shown(value) {
+  if (typeof value !== "string") {
+    return value === void 0 ? "nothing" : `a ${Array.isArray(value) ? "list" : typeof value}`;
+  }
+  return escapeUnprintable(JSON.stringify(value.length > 80 ? `${value.slice(0, 80)}\u2026` : value));
+}
+function readFailure(error2) {
+  switch (error2?.code) {
+    case "ENOENT":
+    case "ENOTDIR":
+      return "no such file";
+    case "EACCES":
+    case "EPERM":
+      return "permission denied";
+    default:
+      return errorMessage(error2);
+  }
+}
+async function fetchLocal(filePath, options = {}) {
+  const maxBytes = options.maxBytes ?? MAX_REGISTRY_BYTES;
+  const file = path2.basename(filePath);
+  const tooLarge = () => new ToolError(`${filePath} is larger than ${formatLimit(maxBytes)}; refusing to read it`);
+  let tarball;
+  try {
+    const stats = await stat2(filePath);
+    if (stats.isDirectory()) {
+      throw new ToolError(`${filePath} is a directory; give the .tgz file that npm pack writes`);
+    }
+    if (!stats.isFile()) {
+      throw new ToolError(`${filePath} is not a regular file`);
+    }
+    if (stats.size > maxBytes) {
+      throw tooLarge();
+    }
+    tarball = await readFile(filePath);
+  } catch (error2) {
+    if (error2 instanceof ToolError) {
+      throw error2;
+    }
+    throw new ToolError(`could not read ${filePath}: ${readFailure(error2)}`);
+  }
+  if (tarball.length > maxBytes) {
+    throw tooLarge();
+  }
+  const contents = readTarball(tarball);
+  const manifest = readManifest(contents);
+  if (!manifest.ok) {
+    const why = contents.entries.size === 0 ? escapeUnprintable((contents.problems[0] ?? "archive has no entries").slice(0, 200)) : manifest.problem;
+    throw new ToolError(`${file} is not a readable npm package tarball: ${why}`);
+  }
+  const { name, version } = manifest.manifest;
+  let spec;
+  if (typeof name === "string" && typeof version === "string") {
+    try {
+      spec = parseSpec(`${name}@${version}`);
+    } catch (error2) {
+      if (!(error2 instanceof ToolError)) {
+        throw error2;
+      }
+    }
+  }
+  if (!spec || spec.name !== name) {
+    throw new ToolError(
+      `${file}: its package.json does not give a valid package name and an exact version (name ${shown(name)}, version ${shown(version)})`
+    );
+  }
+  return {
+    origin: { kind: "local", file },
+    name: spec.name,
+    version: spec.version,
+    purl: spec.purl,
+    tarball,
+    digests: computeDigests(tarball),
+    dist: null,
+    hints: { repository: repositoryHint(manifest.manifest.repository) },
+    attestations: null
+  };
+}
+
 // ../packages/core/src/fetch/staged.ts
 var STAGE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function isRecord2(value) {
+function isRecord3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function readItem(body, stageId) {
-  if (!isRecord2(body)) {
+  if (!isRecord3(body)) {
     throw new ToolError(`Registry returned an unexpected response for staged package ${stageId}`);
   }
   const item = { ...body, id: stageId };
@@ -64784,16 +65162,16 @@ async function fetchStaged(stageId, options = {}) {
 }
 
 // ../packages/core/src/provenance/keys.ts
-function isRecord3(value) {
+function isRecord4(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function readRegistryKeys(body) {
-  if (!isRecord3(body) || !Array.isArray(body.keys)) {
+  if (!isRecord4(body) || !Array.isArray(body.keys)) {
     return null;
   }
   const keys = [];
   for (const entry of body.keys) {
-    if (!isRecord3(entry) || typeof entry.keyid !== "string" || typeof entry.key !== "string") {
+    if (!isRecord4(entry) || typeof entry.keyid !== "string" || typeof entry.key !== "string") {
       return null;
     }
     const { expires } = entry;
@@ -65039,13 +65417,13 @@ var GIT_COMMIT_RE = /^[0-9a-f]{40}$/;
 var AttestationFormatError = class extends Error {
   name = "AttestationFormatError";
 };
-function isRecord4(value) {
+function isRecord5(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-function read(value, ...path13) {
+function read(value, ...path15) {
   let current = value;
-  for (const key of path13) {
-    if (!isRecord4(current)) {
+  for (const key of path15) {
+    if (!isRecord5(current)) {
       return void 0;
     }
     current = current[key];
@@ -65054,7 +65432,7 @@ function read(value, ...path13) {
 }
 function decodeStatement(bundle) {
   const envelope = bundle.dsseEnvelope;
-  if (!isRecord4(envelope) || typeof envelope.payload !== "string") {
+  if (!isRecord5(envelope) || typeof envelope.payload !== "string") {
     throw new AttestationFormatError("bundle has no DSSE envelope with a payload");
   }
   if (envelope.payloadType !== INTOTO_PAYLOAD_TYPE) {
@@ -65066,12 +65444,12 @@ function decodeStatement(bundle) {
   } catch {
     throw new AttestationFormatError("DSSE payload is not valid JSON");
   }
-  if (!isRecord4(statement) || typeof statement._type !== "string" || typeof statement.predicateType !== "string" || !isRecord4(statement.predicate) || !Array.isArray(statement.subject)) {
+  if (!isRecord5(statement) || typeof statement._type !== "string" || typeof statement.predicateType !== "string" || !isRecord5(statement.predicate) || !Array.isArray(statement.subject)) {
     throw new AttestationFormatError("DSSE payload is not an in-toto statement");
   }
   const subject = [];
   for (const entry of statement.subject) {
-    if (!isRecord4(entry) || typeof entry.name !== "string" || !isRecord4(entry.digest)) {
+    if (!isRecord5(entry) || typeof entry.name !== "string" || !isRecord5(entry.digest)) {
       throw new AttestationFormatError("in-toto subject is malformed");
     }
     const digest = {};
@@ -65131,7 +65509,7 @@ function parseGithubPredicate(statement) {
   const workflowPath = read(p2, "buildDefinition", "externalParameters", "workflow", "path");
   const workflowRef = read(p2, "buildDefinition", "externalParameters", "workflow", "ref");
   const builderId = read(p2, "runDetails", "builder", "id");
-  const definition = isRecord4(p2.buildDefinition) ? p2.buildDefinition : void 0;
+  const definition = isRecord5(p2.buildDefinition) ? p2.buildDefinition : void 0;
   const dependencies = Array.isArray(definition?.resolvedDependencies) ? definition.resolvedDependencies : [];
   const sourceUri = read(dependencies[0], "uri");
   const commit = read(dependencies[0], "digest", "gitCommit");
@@ -65195,11 +65573,11 @@ var sigstoreVerifier = async (bundle, options) => {
   const signer = await (0, import_sigstore.verify)(bundle, verifyOptions);
   return { identity: signer.identity };
 };
-function isRecord5(value) {
+function isRecord6(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isBundleLike(bundle) {
-  return typeof bundle.mediaType === "string" && isRecord5(bundle.verificationMaterial) && isRecord5(bundle.dsseEnvelope);
+  return typeof bundle.mediaType === "string" && isRecord6(bundle.verificationMaterial) && isRecord6(bundle.dsseEnvelope);
 }
 function fail(result, status, problem) {
   result.status = status;
@@ -65208,14 +65586,14 @@ function fail(result, status, problem) {
 }
 function readKeyHint(bundle) {
   const material = bundle.verificationMaterial;
-  const publicKey = isRecord5(material) ? material.publicKey : void 0;
-  return isRecord5(publicKey) && typeof publicKey.hint === "string" ? publicKey.hint : void 0;
+  const publicKey = isRecord6(material) ? material.publicKey : void 0;
+  return isRecord6(publicKey) && typeof publicKey.hint === "string" ? publicKey.hint : void 0;
 }
 function readTransparencyLog(bundle) {
   const material = bundle.verificationMaterial;
-  const entries = isRecord5(material) ? material.tlogEntries : void 0;
+  const entries = isRecord6(material) ? material.tlogEntries : void 0;
   const first = Array.isArray(entries) ? entries[0] : void 0;
-  if (!isRecord5(first)) {
+  if (!isRecord6(first)) {
     return void 0;
   }
   const { logIndex, integratedTime } = first;
@@ -65226,9 +65604,9 @@ function readTransparencyLog(bundle) {
 }
 function signedLogTime(bundle) {
   const material = bundle.verificationMaterial;
-  const entries = isRecord5(material) ? material.tlogEntries : void 0;
+  const entries = isRecord6(material) ? material.tlogEntries : void 0;
   const first = Array.isArray(entries) && entries.length === 1 ? entries[0] : void 0;
-  if (!isRecord5(first) || !isRecord5(first.inclusionPromise)) {
+  if (!isRecord6(first) || !isRecord6(first.inclusionPromise)) {
     return void 0;
   }
   const { signedEntryTimestamp } = first.inclusionPromise;
@@ -65478,7 +65856,7 @@ var BUNDLE_V03 = "application/vnd.dev.sigstore.bundle.v0.3+json";
 var ENTRY_UUID_RE = /^(?:[0-9a-f]{16})?[0-9a-f]{64}$/;
 var HEX_RE = /^(?:[0-9a-f]{2})+$/;
 var BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
-function isRecord6(value) {
+function isRecord7(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isBase64(value) {
@@ -65493,8 +65871,8 @@ function isIndex(value) {
 function hexToBase64(hex) {
   return Buffer.from(hex, "hex").toString("base64");
 }
-async function rekorRequest(path13, options, body) {
-  const url = new URL(path13, options.rekorUrl ?? DEFAULT_REKOR_URL).href;
+async function rekorRequest(path15, options, body) {
+  const url = new URL(path15, options.rekorUrl ?? DEFAULT_REKOR_URL).href;
   const headers = {
     accept: "application/json",
     "user-agent": "releaseproof"
@@ -65513,17 +65891,17 @@ async function rekorRequest(path13, options, body) {
     sleep: options.sleep
   });
   if (!response.ok) {
-    throw new ToolError(`Rekor returned HTTP ${response.status} for ${path13}`);
+    throw new ToolError(`Rekor returned HTTP ${response.status} for ${path15}`);
   }
   const bytes = await readResponseBytes(
     response,
     MAX_REGISTRY_JSON_BYTES,
-    `Rekor response for ${path13}`
+    `Rekor response for ${path15}`
   );
   try {
     return JSON.parse(bytes.toString("utf8"));
   } catch (error2) {
-    throw new ToolError(`Rekor returned invalid JSON for ${path13}`, { cause: error2 });
+    throw new ToolError(`Rekor returned invalid JSON for ${path15}`, { cause: error2 });
   }
 }
 function certificateDer(pem) {
@@ -65585,11 +65963,11 @@ function npmGithubStatement(der, subject) {
   return Buffer.from(JSON.stringify(statement), "utf8");
 }
 function bundleFromRekorEntry(entry, subject) {
-  if (!isRecord6(entry) || !isBase64(entry.body)) {
+  if (!isRecord7(entry) || !isBase64(entry.body)) {
     return { skipped: "malformed log entry" };
   }
   const { logIndex, integratedTime, logID, verification } = entry;
-  if (!isIndex(logIndex) || !isIndex(integratedTime) || !isHex(logID) || !isRecord6(verification)) {
+  if (!isIndex(logIndex) || !isIndex(integratedTime) || !isHex(logID) || !isRecord7(verification)) {
     return { skipped: "malformed log entry" };
   }
   let body;
@@ -65598,15 +65976,15 @@ function bundleFromRekorEntry(entry, subject) {
   } catch {
     return { skipped: `entry ${logIndex} has a malformed body` };
   }
-  if (!isRecord6(body) || body.kind !== "dsse" || body.apiVersion !== "0.0.1") {
-    const kind = isRecord6(body) ? `${String(body.kind)} ${String(body.apiVersion)}` : "unknown";
+  if (!isRecord7(body) || body.kind !== "dsse" || body.apiVersion !== "0.0.1") {
+    const kind = isRecord7(body) ? `${String(body.kind)} ${String(body.apiVersion)}` : "unknown";
     return { skipped: `entry ${logIndex} is a ${kind} entry, not a DSSE attestation` };
   }
-  const spec = isRecord6(body.spec) ? body.spec : {};
+  const spec = isRecord7(body.spec) ? body.spec : {};
   const signatures = Array.isArray(spec.signatures) ? spec.signatures : [];
   const [signature] = signatures;
-  const payloadHash = isRecord6(spec.payloadHash) ? spec.payloadHash : {};
-  if (signatures.length !== 1 || !isRecord6(signature) || !isBase64(signature.signature) || !isBase64(signature.verifier) || payloadHash.algorithm !== "sha256" || !isHex(payloadHash.value)) {
+  const payloadHash = isRecord7(spec.payloadHash) ? spec.payloadHash : {};
+  if (signatures.length !== 1 || !isRecord7(signature) || !isBase64(signature.signature) || !isBase64(signature.verifier) || payloadHash.algorithm !== "sha256" || !isHex(payloadHash.value)) {
     return { skipped: `entry ${logIndex} is not a single-signature DSSE entry` };
   }
   const der = certificateDer(Buffer.from(signature.verifier, "base64").toString("utf8"));
@@ -65614,7 +65992,7 @@ function bundleFromRekorEntry(entry, subject) {
     return { skipped: `entry ${logIndex} is not signed with a certificate` };
   }
   const candidates = [];
-  const stored = isRecord6(entry.attestation) ? entry.attestation.data : void 0;
+  const stored = isRecord7(entry.attestation) ? entry.attestation.data : void 0;
   if (isBase64(stored)) {
     candidates.push(Buffer.from(stored, "base64"));
   }
@@ -65641,7 +66019,7 @@ function bundleFromRekorEntry(entry, subject) {
     tlogEntry.inclusionPromise = { signedEntryTimestamp: verification.signedEntryTimestamp };
   }
   const proof = verification.inclusionProof;
-  if (isRecord6(proof)) {
+  if (isRecord7(proof)) {
     const hashes = Array.isArray(proof.hashes) ? proof.hashes : [];
     if (!isIndex(proof.logIndex) || !isIndex(proof.treeSize) || !isHex(proof.rootHash) || typeof proof.checkpoint !== "string" || !hashes.every(isHex)) {
       return { skipped: `entry ${logIndex} has a malformed inclusion proof` };
@@ -65694,7 +66072,7 @@ async function findRekorAttestations(subject, options = {}) {
       continue;
     }
     const response = await rekorRequest(`api/v1/log/entries/${uuid}`, options);
-    const entry = isRecord6(response) ? response[uuid] : void 0;
+    const entry = isRecord7(response) ? response[uuid] : void 0;
     const converted = bundleFromRekorEntry(entry, { purl: subject.purl, sha512Hex: sha512 });
     if ("skipped" in converted) {
       result.skipped.push(`Rekor ${converted.skipped}`);
@@ -66686,11 +67064,11 @@ var handleCommand = (filePath, rawArguments, rawOptions) => {
   };
 };
 
-import path8 from "path";
+import path9 from "path";
 import process9 from "process";
 
 import process5 from "process";
-import path3 from "path";
+import path4 from "path";
 
 function pathKey(options = {}) {
   const {
@@ -66705,7 +67083,7 @@ function pathKey(options = {}) {
 
 import { promisify } from "util";
 import { execFile as execFileCallback, execFileSync as execFileSyncOriginal } from "child_process";
-import path2 from "path";
+import path3 from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 var execFileOriginal = promisify(execFileCallback);
 function toPath(urlOrPath) {
@@ -66714,12 +67092,12 @@ function toPath(urlOrPath) {
 function traversePathUp(startPath) {
   return {
     *[Symbol.iterator]() {
-      let currentPath = path2.resolve(toPath(startPath));
+      let currentPath = path3.resolve(toPath(startPath));
       let previousPath;
       while (previousPath !== currentPath) {
         yield currentPath;
         previousPath = currentPath;
-        currentPath = path2.resolve(currentPath, "..");
+        currentPath = path3.resolve(currentPath, "..");
       }
     }
   };
@@ -66733,27 +67111,27 @@ var npmRunPath = ({
   execPath: execPath2 = process5.execPath,
   addExecPath = true
 } = {}) => {
-  const cwdPath = path3.resolve(toPath(cwd));
+  const cwdPath = path4.resolve(toPath(cwd));
   const result = [];
-  const pathParts = pathOption.split(path3.delimiter);
+  const pathParts = pathOption.split(path4.delimiter);
   if (preferLocal) {
     applyPreferLocal(result, pathParts, cwdPath);
   }
   if (addExecPath) {
     applyExecPath(result, pathParts, execPath2, cwdPath);
   }
-  return pathOption === "" || pathOption === path3.delimiter ? `${result.join(path3.delimiter)}${pathOption}` : [...result, pathOption].join(path3.delimiter);
+  return pathOption === "" || pathOption === path4.delimiter ? `${result.join(path4.delimiter)}${pathOption}` : [...result, pathOption].join(path4.delimiter);
 };
 var applyPreferLocal = (result, pathParts, cwdPath) => {
   for (const directory of traversePathUp(cwdPath)) {
-    const pathPart = path3.join(directory, "node_modules/.bin");
+    const pathPart = path4.join(directory, "node_modules/.bin");
     if (!pathParts.includes(pathPart)) {
       result.push(pathPart);
     }
   }
 };
 var applyExecPath = (result, pathParts, execPath2, cwdPath) => {
-  const pathPart = path3.resolve(cwdPath, toPath(execPath2), "..");
+  const pathPart = path4.resolve(cwdPath, toPath(execPath2), "..");
   if (!pathParts.includes(pathPart)) {
     result.push(pathPart);
   }
@@ -67808,7 +68186,7 @@ var getReason = ({ reason }) => {
 };
 
 import { execPath, execArgv } from "process";
-import path4 from "path";
+import path5 from "path";
 var mapNode = ({ options }) => {
   if (options.node === false) {
     throw new TypeError('The "node" option cannot be false with `execaNode()`.');
@@ -67846,7 +68224,7 @@ var handleNodeOption = (file, commandArguments, {
     throw new TypeError('The "nodeOptions" option must be an array of strings.');
   }
   const normalizedNodePath = safeNormalizeFileUrl(nodePath, 'The "nodePath" option');
-  const resolvedNodePath = path4.resolve(cwd, normalizedNodePath);
+  const resolvedNodePath = path5.resolve(cwd, normalizedNodePath);
   const newOptions = {
     __proto__: null,
     shell: false,
@@ -67858,7 +68236,7 @@ var handleNodeOption = (file, commandArguments, {
   if (!shouldHandleNode) {
     return [file, commandArguments, newOptions];
   }
-  if (path4.basename(file, ".exe") === "node") {
+  if (path5.basename(file, ".exe") === "node") {
     throw new TypeError('When the "node" option is true, the first argument does not need to be "node".');
   }
   return [
@@ -67967,12 +68345,12 @@ var serializeEncoding = (encoding) => typeof encoding === "string" ? `"${encodin
 
 import { openSync, readSync, closeSync } from "fs";
 import { Buffer as Buffer2 } from "buffer";
-import path6 from "path";
+import path7 from "path";
 import process7 from "process";
 
 import fs4 from "fs";
 import fsPromises from "fs/promises";
-import path5 from "path";
+import path6 from "path";
 import process6 from "process";
 var isWindows = process6.platform === "win32";
 var separatorPattern = isWindows ? new RegExp("[\\/\\\\]", "v") : new RegExp("\\/", "v");
@@ -67991,8 +68369,8 @@ function resolveOptions(command, options) {
   return { cwd, searchPath, pathExt };
 }
 function windowsExtensions(command, pathExt) {
-  const extensions = pathExt.split(path5.delimiter).filter(Boolean);
-  const commandExtension = path5.extname(command).toLowerCase();
+  const extensions = pathExt.split(path6.delimiter).filter(Boolean);
+  const commandExtension = path6.extname(command).toLowerCase();
   if (commandExtension !== "" && extensions.some((extension2) => extension2.toLowerCase() === commandExtension)) {
     return ["", ...extensions];
   }
@@ -68001,7 +68379,7 @@ function windowsExtensions(command, pathExt) {
 function* candidatePaths(command, { cwd, searchPath, pathExt }) {
   const extensions = isWindows ? windowsExtensions(command, pathExt) : [""];
   if (separatorPattern.test(command)) {
-    const base = path5.resolve(cwd, command);
+    const base = path6.resolve(cwd, command);
     for (const extension2 of extensions) {
       yield base + extension2;
     }
@@ -68010,14 +68388,14 @@ function* candidatePaths(command, { cwd, searchPath, pathExt }) {
   const directories = [
     // Windows searches the current directory before `PATH`.
     ...isWindows ? [cwd] : [],
-    ...searchPath.split(path5.delimiter)
+    ...searchPath.split(path6.delimiter)
   ];
   for (const directory of directories) {
     const unquoted = isWindows && directory.length > 1 && directory.startsWith('"') && directory.endsWith('"') ? directory.slice(1, -1) : directory;
     if (unquoted === "") {
       continue;
     }
-    const base = path5.resolve(cwd, unquoted, command);
+    const base = path6.resolve(cwd, unquoted, command);
     for (const extension2 of extensions) {
       yield base + extension2;
     }
@@ -68070,7 +68448,7 @@ var escapeWindowsCommand = (parsed) => {
   for (const value of [parsed.file, ...parsed.commandArguments]) {
     assertNoLineBreak(value);
   }
-  const escapedFile = escapeMetaChars(path6.normalize(resolvedFile ?? parsed.file));
+  const escapedFile = escapeMetaChars(path7.normalize(resolvedFile ?? parsed.file));
   const escapedArguments = parsed.commandArguments.map((argument) => escapeArgument(argument));
   const commandLine = `"${[escapedFile, ...escapedArguments].join(" ")}"`;
   parsed.options.windowsVerbatimArguments = true;
@@ -68095,10 +68473,10 @@ var resolvePath = (parsed) => {
   const environment = parsed.options.env || process7.env;
   const cwd = parsed.options.cwd ?? process7.cwd();
   const environmentPathExt = getWindowsEnvironmentValue(environment, "PATHEXT");
-  const commandExtension = path6.extname(parsed.file);
-  const pathExt = commandExtension === "" ? environmentPathExt : `${commandExtension}${path6.delimiter}${environmentPathExt ?? ""}`;
+  const commandExtension = path7.extname(parsed.file);
+  const pathExt = commandExtension === "" ? environmentPathExt : `${commandExtension}${path7.delimiter}${environmentPathExt ?? ""}`;
   if (hasWindowsPathSeparator(parsed.file)) {
-    return whichCommandSync(path6.resolve(cwd, parsed.file), { cwd, pathExt });
+    return whichCommandSync(path7.resolve(cwd, parsed.file), { cwd, pathExt });
   }
   const searchPath = getWindowsEnvironmentValue(environment, "PATH") ?? getWindowsEnvironmentValue(process7.env, "PATH") ?? "";
   const resolveOptions2 = {
@@ -68111,12 +68489,12 @@ var resolvePath = (parsed) => {
 var hasWindowsPathSeparator = (file) => file.includes("/") || file.includes("\\") || file.includes(":");
 var shouldSearchCurrentDirectory = (environment) => getWindowsEnvironmentValue(process7.env, "NODEFAULTCURRENTDIRECTORYINEXEPATH") === void 0 && getWindowsEnvironmentValue(environment, "NODEFAULTCURRENTDIRECTORYINEXEPATH") === void 0;
 var resolvePathDirectories = (file, { cwd, path: searchPath, pathExt }) => {
-  for (const directory of searchPath.split(path6.delimiter)) {
+  for (const directory of searchPath.split(path7.delimiter)) {
     const unquotedDirectory = directory.length > 1 && directory.startsWith('"') && directory.endsWith('"') ? directory.slice(1, -1) : directory;
     if (unquotedDirectory === "") {
       continue;
     }
-    const resolvedFile = whichCommandSync(path6.resolve(cwd, unquotedDirectory, file), { cwd, pathExt });
+    const resolvedFile = whichCommandSync(path7.resolve(cwd, unquotedDirectory, file), { cwd, pathExt });
     if (resolvedFile !== void 0) {
       return resolvedFile;
     }
@@ -68182,11 +68560,11 @@ var escapeArgument = (rawArgument) => {
 var shouldQuoteArgument = (argument) => argument === "" || argument.endsWith("\\") || quotedCharacterRegExp.test(argument);
 
 import { statSync } from "fs";
-import path7 from "path";
+import path8 from "path";
 import process8 from "process";
 var normalizeCwd = (cwd = getDefaultCwd()) => {
   const cwdString = safeNormalizeFileUrl(cwd, 'The "cwd" option');
-  return path7.resolve(cwdString);
+  return path8.resolve(cwdString);
 };
 var getDefaultCwd = () => {
   try {
@@ -68240,7 +68618,7 @@ var normalizeOptions = (filePath, rawArguments, rawOptions) => {
   options.killSignal = normalizeKillSignal(options.killSignal);
   options.forceKillAfterDelay = normalizeForceKillAfterDelay(options.forceKillAfterDelay);
   options.lines = options.lines.map((lines, fdNumber) => lines && !BINARY_ENCODINGS.has(options.encoding) && options.buffer[fdNumber]);
-  if (process9.platform === "win32" && cmdExeRegExp.test(path8.basename(file))) {
+  if (process9.platform === "win32" && cmdExeRegExp.test(path9.basename(file))) {
     commandArguments.unshift("/q");
   }
   return { file, commandArguments, options };
@@ -69884,10 +70262,10 @@ var getInputFileType = (inputFile) => {
   throw new Error("The `inputFile` option must be a file path string or a file URL.");
 };
 
-import path9 from "path";
+import path10 from "path";
 import { fileURLToPath as fileURLToPath3 } from "url";
 var isFileType = (type) => SPECIAL_DUPLICATE_TYPES_SYNC.has(type);
-var getFileTarget = ({ type, value }) => type === "filePath" ? path9.resolve(value.file) : fileURLToPath3(value);
+var getFileTarget = ({ type, value }) => type === "filePath" ? path10.resolve(value.file) : fileURLToPath3(value);
 var filterDuplicates = (stdioItems) => stdioItems.filter((stdioItemOne, indexOne) => stdioItems.every((stdioItemTwo, indexTwo) => !hasSameValueAndDirection(stdioItemOne, stdioItemTwo) || indexOne >= indexTwo || stdioItemOne.type === "generator" || stdioItemOne.type === "asyncGenerator"));
 var hasSameValueAndDirection = (stdioItemOne, stdioItemTwo) => stdioItemOne.value === stdioItemTwo.value && stdioItemOne.direction === stdioItemTwo.direction;
 var getDuplicateStream = ({ stdioItem: { type, value, optionName }, direction, fileDescriptors, isSync }) => {
@@ -70602,17 +70980,17 @@ var writeToFiles = (chunks, stdioItems, outputFiles) => {
   const writtenPaths = /* @__PURE__ */ new Set();
   for (const stdioItem of fileItems) {
     const { type, append } = stdioItem;
-    const path13 = type === "fileNumber" ? stdioItem.path : getFileTarget(stdioItem);
-    if (writtenPaths.has(path13)) {
+    const path15 = type === "fileNumber" ? stdioItem.path : getFileTarget(stdioItem);
+    if (writtenPaths.has(path15)) {
       continue;
     }
-    writtenPaths.add(path13);
-    if (append || outputFiles.has(path13)) {
-      appendFileSync2(path13, contents);
+    writtenPaths.add(path15);
+    if (append || outputFiles.has(path15)) {
+      appendFileSync2(path15, contents);
     } else {
-      writeFileSync(path13, contents);
+      writeFileSync(path15, contents);
     }
-    outputFiles.add(path13);
+    outputFiles.add(path15);
   }
 };
 
@@ -71498,7 +71876,7 @@ var MAX_LISTENERS_INCREMENT = 2;
 
 import process12 from "process";
 import { execFile } from "child_process";
-import path10 from "path/win32";
+import path11 from "path/win32";
 var isWindows2 = process12.platform === "win32";
 var getSpawnOptions = (options) => !isWindows2 && options.killDescendants ? { ...options, detached: true } : options;
 var getKillFunction = (subprocess, { killDescendants }) => {
@@ -71538,10 +71916,10 @@ var killDescendantsWindows = (subprocess, signal) => {
 };
 var getTaskkillFile = () => {
   const windowsDirectory = [process12.env.SystemRoot, process12.env.windir].find((directory) => directory && isWindowsDriveAbsolutePath(directory));
-  return windowsDirectory === void 0 ? void 0 : path10.join(windowsDirectory, "System32", "taskkill.exe");
+  return windowsDirectory === void 0 ? void 0 : path11.join(windowsDirectory, "System32", "taskkill.exe");
 };
 var isWindowsDriveAbsolutePath = (directory) => {
-  const { root } = path10.parse(directory);
+  const { root } = path11.parse(directory);
   return /^[a-z]:[/\\]/i.test(root);
 };
 
@@ -73513,14 +73891,14 @@ function createDockerClient(options = {}) {
 var InspectionError = class extends Error {
   name = "InspectionError";
 };
-function isRecord7(value) {
+function isRecord8(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function optionalString2(value) {
   return typeof value === "string" ? value : void 0;
 }
 function stringRecord(value) {
-  if (!isRecord7(value)) {
+  if (!isRecord8(value)) {
     return void 0;
   }
   const out = {};
@@ -73532,7 +73910,7 @@ function stringRecord(value) {
   return out;
 }
 function parsePackage(value) {
-  if (!isRecord7(value) || typeof value.dir !== "string") {
+  if (!isRecord8(value) || typeof value.dir !== "string") {
     throw new InspectionError("package entry is malformed");
   }
   if (value.dir.includes("\0")) {
@@ -73541,7 +73919,7 @@ function parsePackage(value) {
   if (value.dir.startsWith("/") || value.dir.split("/").includes("..")) {
     throw new InspectionError(`package directory "${value.dir}" is not inside the repository`);
   }
-  const publishConfig = isRecord7(value.publishConfig) ? value.publishConfig : void 0;
+  const publishConfig = isRecord8(value.publishConfig) ? value.publishConfig : void 0;
   if (typeof publishConfig?.directory === "string" && publishConfig.directory.includes("\0")) {
     throw new InspectionError("publishConfig.directory contains NUL");
   }
@@ -73554,13 +73932,13 @@ function parsePackage(value) {
     packageManager: optionalString2(value.packageManager),
     publishConfig,
     engines: stringRecord(value.engines),
-    ...isRecord7(value.volta) ? { volta: { node: optionalString2(value.volta.node) } } : {},
+    ...isRecord8(value.volta) ? { volta: { node: optionalString2(value.volta.node) } } : {},
     hasWorkspaces: typeof value.hasWorkspaces === "boolean" ? value.hasWorkspaces : void 0,
     lockfiles: Array.isArray(value.lockfiles) ? value.lockfiles.filter((entry) => typeof entry === "string") : void 0
   };
 }
 function parseInspection(json2) {
-  if (!isRecord7(json2)) {
+  if (!isRecord8(json2)) {
     throw new InspectionError("inspection is not an object");
   }
   if (typeof json2.commit !== "string" || !/^[0-9a-f]{40}$/.test(json2.commit)) {
@@ -73569,7 +73947,7 @@ function parseInspection(json2) {
   if (!Array.isArray(json2.packages)) {
     throw new InspectionError("inspection has no packages list");
   }
-  const details = isRecord7(json2.lockfileDetails) ? json2.lockfileDetails : {};
+  const details = isRecord8(json2.lockfileDetails) ? json2.lockfileDetails : {};
   return {
     commit: json2.commit,
     lockfiles: Array.isArray(json2.lockfiles) ? json2.lockfiles.filter((entry) => typeof entry === "string") : [],
@@ -74485,12 +74863,12 @@ var CODE_EXTENSIONS = /* @__PURE__ */ new Set([
   "py",
   "rb"
 ]);
-function isCodePath(path13) {
-  const extension2 = path13.split(".").pop()?.toLowerCase() ?? "";
+function isCodePath(path15) {
+  const extension2 = path15.split(".").pop()?.toLowerCase() ?? "";
   return CODE_EXTENSIONS.has(extension2);
 }
-function isCodeFile(path13, content) {
-  return isCodePath(path13) || content[0] === 35 && content[1] === 33;
+function isCodeFile(path15, content) {
+  return isCodePath(path15) || content[0] === 35 && content[1] === 33;
 }
 function count2(text, pattern) {
   return text.match(pattern)?.length ?? 0;
@@ -74577,8 +74955,8 @@ var ASSET_EXTENSIONS = /* @__PURE__ */ new Set([
   "wav",
   "ogg"
 ]);
-function extension(path13) {
-  const base = path13.split("/").pop() ?? path13;
+function extension(path15) {
+  const base = path15.split("/").pop() ?? path15;
   const dot = base.lastIndexOf(".");
   return dot === -1 ? "" : base.slice(dot + 1).toLowerCase();
 }
@@ -74627,11 +75005,11 @@ function fileRules(context4) {
     });
   }
   for (const { pattern, why } of UNEXPECTED_PATHS) {
-    const matching = [...release.entries.keys()].filter((path13) => pattern.test(path13)).sort();
+    const matching = [...release.entries.keys()].filter((path15) => pattern.test(path15)).sort();
     if (matching.length === 0) {
       continue;
     }
-    const alsoInSource = context4.rebuild ? matching.every((path13) => context4.rebuild?.entries.has(path13)) : void 0;
+    const alsoInSource = context4.rebuild ? matching.every((path15) => context4.rebuild?.entries.has(path15)) : void 0;
     findings.push({
       id: "unexpected-path",
       severity: alsoInSource ? "medium" : "high",
@@ -74741,16 +75119,16 @@ function fileRules(context4) {
   ];
   const obfuscated = [];
   const minified = [];
-  for (const path13 of suspects) {
-    const entry = release.entries.get(path13);
-    if (!entry?.content || !isCodeFile(path13, entry.content)) {
+  for (const path15 of suspects) {
+    const entry = release.entries.get(path15);
+    if (!entry?.content || !isCodeFile(path15, entry.content)) {
       continue;
     }
     const signals2 = analyzeCode(entry.content.toString("utf8"));
     if (signals2.obfuscated) {
-      obfuscated.push({ path: path13, reasons: signals2.reasons });
+      obfuscated.push({ path: path15, reasons: signals2.reasons });
     } else if (signals2.minified) {
-      minified.push({ path: path13, reasons: signals2.reasons });
+      minified.push({ path: path15, reasons: signals2.reasons });
     }
   }
   if (obfuscated.length > 0) {
@@ -74771,292 +75149,6 @@ function fileRules(context4) {
       detail: "Minified files are normal build output, but the rebuild did not produce these bytes, so they cannot be reviewed against the source.",
       paths: minified.map((m2) => m2.path)
     });
-  }
-  return findings;
-}
-
-// ../packages/core/src/rules/manifest.ts
-var INSTALL_SCRIPTS = ["preinstall", "install", "postinstall"];
-var OTHER_LIFECYCLE_SCRIPTS = [
-  "prepare",
-  "prepublish",
-  "preprepare",
-  "postprepare",
-  "prepublishOnly",
-  "prepack",
-  "postpack"
-];
-var DEPENDENCY_FIELDS = [
-  "dependencies",
-  "optionalDependencies",
-  "peerDependencies",
-  "bundleDependencies",
-  "bundledDependencies"
-];
-var ENTRY_POINT_FIELDS = [
-  "main",
-  "module",
-  "browser",
-  "exports",
-  "bin",
-  "types",
-  "typings",
-  "imports"
-];
-function isRecord8(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function readManifest(tarball) {
-  const entry = tarball.entries.get("package.json");
-  if (entry?.kind !== "file") {
-    return { ok: false, problem: "package.json is missing" };
-  }
-  if (!entry.content) {
-    return { ok: false, problem: "package.json is too large to read" };
-  }
-  try {
-    const parsed = JSON.parse(entry.content.toString("utf8"));
-    return isRecord8(parsed) ? { ok: true, manifest: parsed } : { ok: false, problem: "package.json is not an object" };
-  } catch {
-    return { ok: false, problem: "package.json is not valid JSON" };
-  }
-}
-function stringMap(value) {
-  const out = {};
-  if (isRecord8(value)) {
-    for (const [key, entry] of Object.entries(value)) {
-      if (typeof entry === "string") {
-        out[key] = entry;
-      }
-    }
-  } else if (Array.isArray(value)) {
-    for (const entry of value) {
-      if (typeof entry === "string") {
-        out[entry] = "*";
-      }
-    }
-  }
-  return out;
-}
-function canonical(value) {
-  return JSON.stringify(
-    value,
-    (_key, entry) => isRecord8(entry) ? Object.fromEntries(Object.entries(entry).sort(([a2], [b2]) => a2.localeCompare(b2))) : entry
-  );
-}
-function same(a2, b2) {
-  return canonical(a2) === canonical(b2);
-}
-var NON_REGISTRY_SPEC_PREFIX = /^(?:git\+|git:|git@|github:|gitlab:|bitbucket:|gist:|https?:|file:|link:|npm:)/i;
-var GITHUB_SHORTHAND = /^[a-z0-9_.-]+\/[a-z0-9_.-]+(?:#.+)?$/i;
-function isNonRegistrySpec(range) {
-  const trimmed = range.trim();
-  return NON_REGISTRY_SPEC_PREFIX.test(trimmed) || GITHUB_SHORTHAND.test(trimmed);
-}
-function describeDependency(field, name) {
-  return field === "dependencies" ? name : `${name} (${field})`;
-}
-function manifestRules(context4) {
-  const findings = [];
-  const release = readManifest(context4.release);
-  if (!release.ok) {
-    findings.push({
-      id: "manifest-unreadable",
-      severity: "critical",
-      title: "package.json cannot be read",
-      detail: `${release.problem}. A package that npm cannot read is not a normal release.`,
-      paths: ["package.json"]
-    });
-    return findings;
-  }
-  const rebuild = context4.rebuild ? readManifest(context4.rebuild) : void 0;
-  if (rebuild && !rebuild.ok) {
-    findings.push({
-      id: "rebuild-manifest-unreadable",
-      severity: "high",
-      title: "the rebuilt package.json cannot be read",
-      detail: `${rebuild.problem} in the rebuild, so package.json could not be compared.`,
-      paths: ["package.json"]
-    });
-  }
-  const expected = rebuild?.ok ? rebuild.manifest : void 0;
-  if (expected && same(release.manifest, expected)) {
-    const releaseBytes = context4.release.entries.get("package.json")?.sha256;
-    const rebuildBytes = context4.rebuild?.entries.get("package.json")?.sha256;
-    if (releaseBytes !== rebuildBytes) {
-      findings.push({
-        id: "manifest-formatting-changed",
-        severity: "low",
-        title: "package.json differs only in formatting",
-        detail: "Same fields and values, different bytes (indentation, key order or line endings). Package managers rewrite package.json when they pack, so this is common.",
-        paths: ["package.json"]
-      });
-    }
-  }
-  const releaseScripts = stringMap(release.manifest.scripts);
-  const expectedScripts = expected ? stringMap(expected.scripts) : void 0;
-  for (const name of INSTALL_SCRIPTS) {
-    const command = releaseScripts[name];
-    if (command === void 0) {
-      continue;
-    }
-    if (!expectedScripts) {
-      findings.push({
-        id: "install-script-present",
-        severity: "medium",
-        title: `runs code on install: "${name}"`,
-        detail: `package.json has "${name}": "${command}". It could not be compared with the source, so make sure it is yours.`,
-        paths: ["package.json"],
-        evidence: { script: name, command }
-      });
-    } else if (!(name in expectedScripts)) {
-      findings.push({
-        id: "install-script-added",
-        severity: "critical",
-        title: `install script added: "${name}"`,
-        detail: `The release runs "${command}" on install; the source at this commit has no "${name}" script. This is how malicious releases execute code on every install.`,
-        paths: ["package.json"],
-        evidence: { script: name, command }
-      });
-    } else if (expectedScripts[name] !== command) {
-      findings.push({
-        id: "install-script-changed",
-        severity: "critical",
-        title: `install script changed: "${name}"`,
-        detail: `The release runs "${command}" on install; the source runs "${expectedScripts[name]}".`,
-        paths: ["package.json"],
-        evidence: { script: name, release: command, rebuild: expectedScripts[name] }
-      });
-    } else {
-      findings.push({
-        id: "install-script-present",
-        severity: "info",
-        title: `runs code on install: "${name}" (same as source)`,
-        detail: `package.json has "${name}": "${command}", identical to the source.`,
-        paths: ["package.json"],
-        evidence: { script: name, command }
-      });
-    }
-  }
-  if (expectedScripts) {
-    for (const name of OTHER_LIFECYCLE_SCRIPTS) {
-      const command = releaseScripts[name];
-      if (command === void 0) {
-        continue;
-      }
-      if (!(name in expectedScripts)) {
-        findings.push({
-          id: "lifecycle-script-added",
-          severity: "high",
-          title: `lifecycle script added: "${name}"`,
-          detail: `The release has "${name}": "${command}", which the source does not. It runs in some install and publish flows.`,
-          paths: ["package.json"],
-          evidence: { script: name, command }
-        });
-      } else if (expectedScripts[name] !== command) {
-        findings.push({
-          id: "lifecycle-script-changed",
-          severity: "high",
-          title: `lifecycle script changed: "${name}"`,
-          detail: `"${name}" is "${command}" in the release and "${expectedScripts[name]}" in the source.`,
-          paths: ["package.json"],
-          evidence: { script: name, release: command, rebuild: expectedScripts[name] }
-        });
-      }
-    }
-  }
-  if (expected) {
-    for (const field of DEPENDENCY_FIELDS) {
-      const releaseDeps = stringMap(release.manifest[field]);
-      const expectedDeps = stringMap(expected[field]);
-      for (const [name, range] of Object.entries(releaseDeps)) {
-        if (!(name in expectedDeps)) {
-          findings.push({
-            id: "dependency-added",
-            severity: "high",
-            title: `dependency added: ${describeDependency(field, name)}`,
-            detail: `The release depends on ${name}@${range}; the source does not. New dependencies are a common way to pull in malicious code.`,
-            paths: ["package.json"],
-            evidence: { field, name, range }
-          });
-        } else if (expectedDeps[name] !== range) {
-          const expectedRange = expectedDeps[name];
-          const repointed = isNonRegistrySpec(range) && !isNonRegistrySpec(expectedRange);
-          findings.push({
-            id: "dependency-changed",
-            severity: isNonRegistrySpec(range) && !isNonRegistrySpec(expectedRange) ? "high" : "medium",
-            title: `dependency range changed: ${describeDependency(field, name)}`,
-            detail: repointed ? `${name} is "${range}" in the release and "${expectedRange}" in the source. Repointing a registry dependency to a non-registry URL, local path or package alias can install code the source did not ask for.` : `${name} is "${range}" in the release and "${expectedRange}" in the source.`,
-            paths: ["package.json"],
-            evidence: { field, name, release: range, rebuild: expectedRange }
-          });
-        }
-      }
-      for (const name of Object.keys(expectedDeps)) {
-        if (!(name in releaseDeps)) {
-          findings.push({
-            id: "dependency-removed",
-            severity: "low",
-            title: `dependency removed: ${describeDependency(field, name)}`,
-            detail: `The source depends on ${name}; the release does not.`,
-            paths: ["package.json"],
-            evidence: { field, name }
-          });
-        }
-      }
-    }
-    for (const field of ENTRY_POINT_FIELDS) {
-      if (!same(release.manifest[field], expected[field])) {
-        findings.push({
-          id: "entry-point-changed",
-          severity: "high",
-          title: `entry point changed: "${field}"`,
-          detail: `"${field}" differs between the release and the source, so a different file would run when the package is imported or executed.`,
-          paths: ["package.json"],
-          evidence: { field, release: release.manifest[field], rebuild: expected[field] }
-        });
-      }
-    }
-    const covered = /* @__PURE__ */ new Set([...DEPENDENCY_FIELDS, ...ENTRY_POINT_FIELDS, "scripts"]);
-    const otherFields = [.../* @__PURE__ */ new Set([...Object.keys(release.manifest), ...Object.keys(expected)])].filter((field) => !covered.has(field) && !same(release.manifest[field], expected[field])).sort();
-    if (otherFields.length > 0) {
-      findings.push({
-        id: "manifest-field-changed",
-        severity: "medium",
-        title: `package.json fields differ: ${otherFields.join(", ")}`,
-        detail: "These fields are not the same in the release and the rebuild. Version bumps made by release tooling after the commit show up here; so does anything an attacker edited.",
-        paths: ["package.json"],
-        evidence: Object.fromEntries(
-          otherFields.map((field) => [
-            field,
-            { release: release.manifest[field], rebuild: expected[field] }
-          ])
-        )
-      });
-    }
-    const otherScripts = [
-      .../* @__PURE__ */ new Set([
-        ...Object.keys(releaseScripts),
-        ...expectedScripts ? Object.keys(expectedScripts) : []
-      ])
-    ].filter(
-      (name) => !INSTALL_SCRIPTS.includes(name) && !OTHER_LIFECYCLE_SCRIPTS.includes(name) && releaseScripts[name] !== expectedScripts?.[name]
-    ).sort();
-    if (otherScripts.length > 0) {
-      findings.push({
-        id: "script-changed",
-        severity: "low",
-        title: `other scripts differ: ${otherScripts.join(", ")}`,
-        detail: "These scripts do not run on install, but they differ from the source.",
-        paths: ["package.json"],
-        evidence: Object.fromEntries(
-          otherScripts.map((name) => [
-            name,
-            { release: releaseScripts[name], rebuild: expectedScripts?.[name] }
-          ])
-        )
-      });
-    }
   }
   return findings;
 }
@@ -75086,12 +75178,21 @@ function provenanceRules(context4) {
       });
       break;
     case "missing":
-      findings.push({
-        id: "provenance-missing",
-        severity: "medium",
-        title: "no provenance",
-        detail: context4.origin === "staged" ? "Staged versions do not expose attestations before approval, so the source could not be certified." : "The registry has no provenance for this version, so nothing certifies which commit it was built from."
-      });
+      findings.push(
+        context4.origin === "local" ? {
+          // Nothing is wrong with the tarball: provenance cannot exist before publishing.
+          // The verdict already says that the source was named, not certified.
+          id: "provenance-missing",
+          severity: "info",
+          title: "no provenance",
+          detail: "A tarball on disk has no provenance: it is created when the package is published. Nothing certifies which commit this file was built from, so the source is the one you named."
+        } : {
+          id: "provenance-missing",
+          severity: "medium",
+          title: "no provenance",
+          detail: context4.origin === "staged" ? "Staged versions do not expose attestations before approval, so the source could not be certified." : "The registry has no provenance for this version, so nothing certifies which commit it was built from."
+        }
+      );
       break;
     default:
       break;
@@ -75208,7 +75309,7 @@ function provenanceRules(context4) {
         title: "the registry's publish attestation does not verify",
         detail: publish.problem ?? "unknown problem"
       });
-    } else if (publish.status === "missing" && context4.origin !== "staged") {
+    } else if (publish.status === "missing" && context4.origin === "published") {
       findings.push({
         id: "publish-attestation-missing",
         severity: "low",
@@ -75380,6 +75481,7 @@ function buildVerdict(input) {
 var defaultDeps = {
   fetchPublished,
   fetchStaged,
+  fetchLocal,
   fetchRegistryKeys,
   verifyProvenance,
   findRekorProvenance,
@@ -75474,6 +75576,15 @@ async function provenanceFromRekor(artifact, provenance, options, deps, log) {
     return withNotes([`Rekor lookup failed: ${error2.message}`]);
   }
 }
+function localProvenance() {
+  return {
+    status: "missing",
+    problems: ["a local tarball has no provenance"],
+    warnings: [],
+    mismatches: [],
+    publishAttestation: { status: "missing" }
+  };
+}
 async function runCheck(options, deps = defaultDeps) {
   if (options.repository !== void 0 && normalizeGithubRepository(options.repository) === void 0) {
     throw new ToolError(
@@ -75493,7 +75604,22 @@ async function runCheck(options, deps = defaultDeps) {
     onProgress: log
   };
   let artifact;
-  if (options.stageId) {
+  if (options.tarballPath !== void 0) {
+    if (options.stageId) {
+      throw new ToolError(
+        "--tarball and --stage cannot be combined: one check is about one tarball"
+      );
+    }
+    const expected = options.spec ? parseSpec(options.spec) : void 0;
+    const file = path12.basename(options.tarballPath);
+    log(`reading ${file}`);
+    artifact = await deps.fetchLocal(options.tarballPath);
+    if (expected && (expected.name !== artifact.name || expected.version !== artifact.version)) {
+      throw new ToolError(
+        `${file} is ${artifact.name}@${artifact.version}, not ${expected.name}@${expected.version}`
+      );
+    }
+  } else if (options.stageId) {
     const expected = options.spec ? parseSpec(options.spec) : void 0;
     log(`fetching staged version ${options.stageId}`);
     artifact = await deps.fetchStaged(options.stageId, registryOptions);
@@ -75510,33 +75636,41 @@ async function runCheck(options, deps = defaultDeps) {
     log(`fetching ${normalizedSpec}`);
     artifact = await deps.fetchPublished(normalizedSpec, registryOptions);
   } else {
-    throw new ToolError("Give a package as <name>@<version>, or --stage <id> for a staged version");
+    throw new ToolError(
+      "Give a package as <name>@<version>, --stage <id> for a staged version, or --tarball <file> for a tarball on disk"
+    );
   }
-  const registry = artifact.origin.registry;
-  let registryKeys = null;
-  try {
-    registryKeys = await deps.fetchRegistryKeys({ ...registryOptions, registry });
-  } catch (error2) {
-    if (!(error2 instanceof ToolError)) {
-      throw error2;
+  let provenance;
+  if (artifact.origin.kind === "local") {
+    provenance = localProvenance();
+    log("provenance: missing (a local tarball has none)");
+  } else {
+    const registry = artifact.origin.registry;
+    let registryKeys = null;
+    try {
+      registryKeys = await deps.fetchRegistryKeys({ ...registryOptions, registry });
+    } catch (error2) {
+      if (!(error2 instanceof ToolError)) {
+        throw error2;
+      }
+      log(`registry keys unavailable: ${error2.message}`);
     }
-    log(`registry keys unavailable: ${error2.message}`);
+    log("verifying provenance");
+    provenance = await deps.verifyProvenance(
+      {
+        purl: artifact.purl,
+        sha512Hex: artifact.digests.sha512Hex,
+        attestations: artifact.attestations
+      },
+      { registryKeys, offline: options.offline, tufCachePath: options.tufCachePath }
+    );
+    if (artifact.origin.kind === "staged" && provenance.status === "missing" && options.rekor !== false) {
+      provenance = await provenanceFromRekor(artifact, provenance, options, deps, log);
+    }
+    log(
+      `provenance: ${provenance.status}${provenance.attestationSource === "rekor" ? " (from Rekor)" : ""}`
+    );
   }
-  log("verifying provenance");
-  let provenance = await deps.verifyProvenance(
-    {
-      purl: artifact.purl,
-      sha512Hex: artifact.digests.sha512Hex,
-      attestations: artifact.attestations
-    },
-    { registryKeys, offline: options.offline, tufCachePath: options.tufCachePath }
-  );
-  if (artifact.origin.kind === "staged" && provenance.status === "missing" && options.rekor !== false) {
-    provenance = await provenanceFromRekor(artifact, provenance, options, deps, log);
-  }
-  log(
-    `provenance: ${provenance.status}${provenance.attestationSource === "rekor" ? " (from Rekor)" : ""}`
-  );
   const source = chooseSource(provenance, options, log);
   const release = readTarball(artifact.tarball);
   let rebuild;
@@ -75595,7 +75729,7 @@ async function runCheck(options, deps = defaultDeps) {
       name: artifact.name,
       version: artifact.version,
       origin: artifact.origin.kind,
-      registry,
+      ...artifact.origin.kind === "local" ? { file: artifact.origin.file } : { registry: artifact.origin.registry },
       sha512: artifact.digests.sha512Hex,
       files: [...release.entries.values()].filter((entry) => entry.kind !== "directory").length
     },
@@ -75846,9 +75980,9 @@ function patchesOf(finding) {
     return {};
   }
   const out = {};
-  for (const [path13, patch] of Object.entries(patches2)) {
+  for (const [path15, patch] of Object.entries(patches2)) {
     if (typeof patch === "string") {
-      out[path13] = patch;
+      out[path15] = patch;
     }
   }
   return out;
@@ -75866,8 +76000,8 @@ function findingLines(finding, options) {
   }
   const paths = finding.paths ?? [];
   if (paths.length > 1 || paths.length === 1 && !finding.title.includes(paths[0] ?? "")) {
-    for (const path13 of paths.slice(0, maxPaths)) {
-      out += `              ${path13}
+    for (const path15 of paths.slice(0, maxPaths)) {
+      out += `              ${path15}
 `;
     }
     if (paths.length > maxPaths) {
@@ -75875,9 +76009,9 @@ function findingLines(finding, options) {
 `;
     }
   }
-  for (const [path13, patch] of Object.entries(patchesOf(finding))) {
+  for (const [path15, patch] of Object.entries(patchesOf(finding))) {
     const lines = patch.split("\n").filter((line) => line !== "");
-    out += `            --- ${path13}
+    out += `            --- ${path15}
 `;
     for (const line of lines.slice(2, 2 + maxPatchLines)) {
       out += `            ${line}
@@ -75892,6 +76026,13 @@ function findingLines(finding, options) {
   }
   return out;
 }
+function originText(pkg) {
+  if (pkg.origin === "local") {
+    return pkg.file ? `local file ${pkg.file}` : "local file";
+  }
+  const host = pkg.registry ? new URL(pkg.registry).host : "unknown registry";
+  return `${host}${pkg.origin === "staged" ? ", staged" : ""}`;
+}
 function formatReport(report, options = {}) {
   const { package: pkg, verdict } = report;
   let out = `releaseproof check ${pkg.name}@${pkg.version}
@@ -75899,7 +76040,7 @@ function formatReport(report, options = {}) {
 `;
   out += row(
     "Package",
-    `${pkg.name}@${pkg.version} (${new URL(pkg.registry).host}${pkg.origin === "staged" ? ", staged" : ""}), ${pkg.files} files, sha512 ${pkg.sha512.slice(0, 12)}\u2026`
+    `${pkg.name}@${pkg.version} (${originText(pkg)}), ${pkg.files} files, sha512 ${pkg.sha512.slice(0, 12)}\u2026`
   );
   out += provenanceLines(report);
   out += rebuildLines(report);
@@ -75929,7 +76070,7 @@ Verdict: ${verdict.summary}
 // ../packages/cli/package.json
 var package_default = {
   name: "releaseproof",
-  version: "0.2.2",
+  version: "0.3.0",
   description: "Verify that an npm release matches its source before you approve it.",
   license: "MIT",
   author: "Ujjwal Verma",
@@ -75967,12 +76108,12 @@ var package_default = {
 
 // src/inputs.ts
 import { readFileSync as readFileSync5 } from "fs";
-import path11 from "path";
+import path13 from "path";
 var GITHUB_REPOSITORY_RE2 = /^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9_.-]+$/;
 var FORBIDDEN_EVENTS = /* @__PURE__ */ new Set(["pull_request_target"]);
 function readWorkspaceManifest(workspace2) {
   try {
-    const parsed = JSON.parse(readFileSync5(path11.join(workspace2, "package.json"), "utf8"));
+    const parsed = JSON.parse(readFileSync5(path13.join(workspace2, "package.json"), "utf8"));
     if (typeof parsed !== "object" || parsed === null) {
       return {};
     }
@@ -76000,9 +76141,27 @@ function parseInputs(getInput2, context4) {
   if (!["true", "false"].includes(rekorInput)) {
     throw new ToolError(`Input "rekor" must be true or false, got "${rekorInput}"`);
   }
-  const manifest = readWorkspaceManifest(context4.workspace);
+  const tarballInput = getInput2("tarball").trim();
+  if (tarballInput) {
+    if (stageInput) {
+      throw new ToolError(
+        'Inputs "tarball" and "stage" cannot be combined: one check is about one tarball'
+      );
+    }
+    if (path13.isAbsolute(tarballInput) || tarballInput.split(/[\\/]/).includes("..")) {
+      throw new ToolError(
+        `Input "tarball" must be a relative path inside the workspace, got "${tarballInput}"`
+      );
+    }
+  }
   const packageInput = getInput2("package").trim();
   const versionInput = getInput2("version").trim();
+  const manifest = tarballInput ? {} : readWorkspaceManifest(context4.workspace);
+  if (tarballInput && Boolean(packageInput) !== Boolean(versionInput)) {
+    throw new ToolError(
+      'With "tarball", set both "package" and "version" to cross-check the file, or neither'
+    );
+  }
   if (manifest.private && (!packageInput || !versionInput) && (!stageInput || packageInput || versionInput)) {
     throw new ToolError(
       'The root package.json is private (a monorepo?); set the "package" and "version" inputs to the package you publish'
@@ -76014,7 +76173,7 @@ function parseInputs(getInput2, context4) {
   if (name && version) {
     const parsed = parseSpec(`${name}@${version}`);
     spec = `${parsed.name}@${parsed.version}`;
-  } else if (!stageInput) {
+  } else if (!stageInput && !tarballInput) {
     throw new ToolError(
       'Inputs "package" and "version" are required when the checkout has no package.json with a name and version'
     );
@@ -76045,13 +76204,13 @@ function parseInputs(getInput2, context4) {
     throw new ToolError(`Input "create-issue" must be true or false, got "${createIssueInput}"`);
   }
   const reportPath = getInput2("report-path").trim() || "releaseproof-report.json";
-  if (path11.isAbsolute(reportPath) || reportPath.split(/[\\/]/).includes("..")) {
+  if (path13.isAbsolute(reportPath) || reportPath.split(/[\\/]/).includes("..")) {
     throw new ToolError(
       `Input "report-path" must be a relative path inside the workspace, got "${reportPath}"`
     );
   }
   const badgePathInput = getInput2("badge-path").trim();
-  if (badgePathInput && (path11.isAbsolute(badgePathInput) || badgePathInput.split(/[\\/]/).includes(".."))) {
+  if (badgePathInput && (path13.isAbsolute(badgePathInput) || badgePathInput.split(/[\\/]/).includes(".."))) {
     throw new ToolError(
       `Input "badge-path" must be a relative path inside the workspace, got "${badgePathInput}"`
     );
@@ -76059,6 +76218,7 @@ function parseInputs(getInput2, context4) {
   return {
     spec,
     stageId: stageInput || void 0,
+    tarballPath: tarballInput ? path13.join(context4.workspace, tarballInput) : void 0,
     rekor: rekorInput === "true",
     repository: repoInput || void 0,
     commit: commitInput || void 0,
@@ -76204,8 +76364,10 @@ async function runAction(io2) {
     report = await io2.check({
       spec: inputs.spec,
       stageId: inputs.stageId,
+      tarballPath: inputs.tarballPath,
       rekor: inputs.rekor,
-      registry: inputs.registry,
+      // The registry input has a default, so it is always set; a tarball check asks none.
+      registry: inputs.tarballPath ? void 0 : inputs.registry,
       repository: inputs.repository,
       commit: inputs.commit,
       workflow: inputs.workflow,
@@ -76293,8 +76455,8 @@ await runAction({
     await summary.addRaw(markdown).write();
   },
   writeFile: (relativePath, contents) => {
-    const file = path12.join(workspace, relativePath);
-    mkdirSync(path12.dirname(file), { recursive: true });
+    const file = path14.join(workspace, relativePath);
+    mkdirSync(path14.dirname(file), { recursive: true });
     writeFileSync2(file, contents);
   },
   findOpenIssue: async ({ token, title, labels }) => {

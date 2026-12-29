@@ -170,6 +170,83 @@ Verdict: MATCHES SOURCE: 9 files identical to a clean build of sigstore/sigstore
 `);
   });
 
+  it("names where the tarball came from: a registry host, a staged version or a local file", () => {
+    const packageLine = (pkg: Partial<CheckReport["package"]>) =>
+      formatReport(report({ package: { ...report().package, ...pkg } })).split("\n")[2];
+    expect(packageLine({})).toBe(
+      "Package      sigstore@5.0.0 (registry.npmjs.org), 9 files, sha512 849a897e81bf…",
+    );
+    expect(packageLine({ origin: "staged" })).toBe(
+      "Package      sigstore@5.0.0 (registry.npmjs.org, staged), 9 files, sha512 849a897e81bf…",
+    );
+    expect(packageLine({ origin: "local", registry: undefined, file: "sigstore-5.0.0.tgz" })).toBe(
+      "Package      sigstore@5.0.0 (local file sigstore-5.0.0.tgz), 9 files, sha512 849a897e81bf…",
+    );
+    expect(packageLine({ origin: "local", registry: undefined })).toBe(
+      "Package      sigstore@5.0.0 (local file), 9 files, sha512 849a897e81bf…",
+    );
+  });
+
+  it("prints the report of a local tarball: no provenance, a named source, one note", () => {
+    const base = report();
+    const sourceText = "sigstore/sigstore-js@7d2900e (named by you, not certified by provenance)";
+    const text = formatReport(
+      report({
+        package: {
+          name: "sigstore",
+          version: "5.0.0",
+          origin: "local",
+          file: "sigstore-5.0.0.tgz",
+          sha512: base.package.sha512,
+          files: 9,
+        },
+        provenance: {
+          status: "missing",
+          problems: ["a local tarball has no provenance"],
+          warnings: [],
+          mismatches: [],
+          publishAttestation: { status: "missing" },
+        },
+        source: { repository: "https://github.com/sigstore/sigstore-js", commit, verified: false },
+        verdict: {
+          status: "matches-source",
+          exitCode: 0,
+          summary: `MATCHES SOURCE: 9 files identical to a clean build of ${sourceText}`,
+          reasons: [
+            `9 files identical to a clean build of ${sourceText}`,
+            "1 lower-severity note(s) to read",
+          ],
+          findings: [
+            {
+              id: "provenance-missing",
+              severity: "info",
+              title: "no provenance",
+              detail:
+                "A tarball on disk has no provenance: it is created when the package is published.",
+            },
+          ],
+          counts: { critical: 0, high: 0, medium: 0, low: 0, info: 1 },
+        },
+      }),
+    );
+    expect(text).toBe(`releaseproof check sigstore@5.0.0
+
+Package      sigstore@5.0.0 (local file sigstore-5.0.0.tgz), 9 files, sha512 849a897e81bf…
+Provenance   MISSING  a local tarball has no provenance
+Rebuild      OK (2m 14s)  node:22-bookworm, npm 10.9.9, build: root "build" script
+             from sigstore/sigstore-js@7d2900e as given by --repo/--commit
+Files        9 identical, 0 changed, 0 only in release, 0 only in rebuild
+
+Findings     1 (1 info)
+  INFO      provenance-missing
+            no provenance
+            A tarball on disk has no provenance: it is created when the package is published.
+
+Verdict: MATCHES SOURCE: 9 files identical to a clean build of ${sourceText}
+         1 lower-severity note(s) to read
+`);
+  });
+
   it("lists findings with paths and truncated patches, most severe first", () => {
     const patch = [
       "--- rebuild/lib/greet.js",

@@ -1,6 +1,8 @@
+import path from "node:path";
 import { compareTarballs, type DiffResult } from "../diff/compare.js";
 import { readTarball, type TarballContents } from "../diff/tarball.js";
 import { ToolError } from "../errors.js";
+import { fetchLocal } from "../fetch/local.js";
 import { fetchPublished } from "../fetch/published.js";
 import { fetchStaged } from "../fetch/staged.js";
 import type { ReleaseArtifact } from "../fetch/types.js";
@@ -21,10 +23,19 @@ import { normalizeGithubRepository } from "../rules/repository.js";
 import { buildVerdict, type Verdict } from "../verdict/verdict.js";
 
 export interface CheckOptions {
-  /** `<name>@<version>` of a published version. With `stageId`, a cross-check of the staged item. */
+  /**
+   * `<name>@<version>` of a published version. With `stageId` or `tarballPath`, a cross-check
+   * of what was fetched or read.
+   */
   spec?: string | undefined;
   /** Stage id (UUID) of a staged, not yet approved version. Needs a registry token. */
   stageId?: string | undefined;
+  /**
+   * A tarball file on disk to check instead of a registry version, for example before it is
+   * published. No registry and no transparency log is asked; `repository` and `commit` name
+   * the source. `registry` and `token` are not used.
+   */
+  tarballPath?: string | undefined;
   registry?: string | undefined;
   token?: string | undefined;
   env?: NodeJS.ProcessEnv | undefined;
@@ -64,6 +75,7 @@ export interface CheckOptions {
 export interface CheckDeps {
   fetchPublished: typeof fetchPublished;
   fetchStaged: typeof fetchStaged;
+  fetchLocal: typeof fetchLocal;
   fetchRegistryKeys: typeof fetchRegistryKeys;
   verifyProvenance: typeof verifyProvenance;
   findRekorProvenance: typeof findRekorProvenance;
@@ -73,6 +85,7 @@ export interface CheckDeps {
 const defaultDeps: CheckDeps = {
   fetchPublished,
   fetchStaged,
+  fetchLocal,
   fetchRegistryKeys,
   verifyProvenance,
   findRekorProvenance,
@@ -120,8 +133,11 @@ export interface CheckReport {
   package: {
     name: string;
     version: string;
-    origin: "published" | "staged";
-    registry: string;
+    origin: "published" | "staged" | "local";
+    /** Registry the tarball came from. Absent for a local tarball. */
+    registry?: string | undefined;
+    /** Base name of the tarball file that was read. Only for a local tarball. */
+    file?: string | undefined;
     sha512: string;
     files: number;
   };
@@ -252,6 +268,21 @@ async function provenanceFromRekor(
 }
 
 /**
+ * A tarball on disk has no attestations, and nothing is looked up for it: neither a registry
+ * nor a transparency log hears about a file that may not be published yet. The source is
+ * therefore never certified here; it can only be named with `repository` and `commit`.
+ */
+function localProvenance(): ProvenanceResult {
+  return {
+    status: "missing",
+    problems: ["a local tarball has no provenance"],
+    warnings: [],
+    mismatches: [],
+    publishAttestation: { status: "missing" },
+  };
+}
+
+/**
  * The whole check: fetch, verify provenance, rebuild from the source, diff, decide.
  * Throws ToolError only for environment problems (registry unreachable, bad options,
  * Docker missing); everything about the package itself ends up in the verdict.
@@ -284,7 +315,22 @@ export async function runCheck(
   };
 
   let artifact: ReleaseArtifact;
-  if (options.stageId) {
+  if (options.tarballPath !== undefined) {
+    if (options.stageId) {
+      throw new ToolError(
+        "--tarball and --stage cannot be combined: one check is about one tarball",
+      );
+    }
+    const expected = options.spec ? parseSpec(options.spec) : undefined;
+    const file = path.basename(options.tarballPath);
+    log(`reading ${file}`);
+    artifact = await deps.fetchLocal(options.tarballPath);
+    if (expected && (expected.name !== artifact.name || expected.version !== artifact.version)) {
+      throw new ToolError(
+        `${file} is ${artifact.name}@${artifact.version}, not ${expected.name}@${expected.version}`,
+      );
+    }
+  } else if (options.stageId) {
     const expected = options.spec ? parseSpec(options.spec) : undefined;
     log(`fetching staged version ${options.stageId}`);
     artifact = await deps.fetchStaged(options.stageId, registryOptions);
@@ -301,38 +347,46 @@ export async function runCheck(
     log(`fetching ${normalizedSpec}`);
     artifact = await deps.fetchPublished(normalizedSpec, registryOptions);
   } else {
-    throw new ToolError("Give a package as <name>@<version>, or --stage <id> for a staged version");
+    throw new ToolError(
+      "Give a package as <name>@<version>, --stage <id> for a staged version, or --tarball <file> for a tarball on disk",
+    );
   }
-  const registry = artifact.origin.registry;
 
-  let registryKeys: Awaited<ReturnType<typeof fetchRegistryKeys>> = null;
-  try {
-    registryKeys = await deps.fetchRegistryKeys({ ...registryOptions, registry });
-  } catch (error) {
-    if (!(error instanceof ToolError)) {
-      throw error;
+  let provenance: ProvenanceResult;
+  if (artifact.origin.kind === "local") {
+    provenance = localProvenance();
+    log("provenance: missing (a local tarball has none)");
+  } else {
+    const registry = artifact.origin.registry;
+    let registryKeys: Awaited<ReturnType<typeof fetchRegistryKeys>> = null;
+    try {
+      registryKeys = await deps.fetchRegistryKeys({ ...registryOptions, registry });
+    } catch (error) {
+      if (!(error instanceof ToolError)) {
+        throw error;
+      }
+      log(`registry keys unavailable: ${error.message}`);
     }
-    log(`registry keys unavailable: ${error.message}`);
+    log("verifying provenance");
+    provenance = await deps.verifyProvenance(
+      {
+        purl: artifact.purl,
+        sha512Hex: artifact.digests.sha512Hex,
+        attestations: artifact.attestations,
+      },
+      { registryKeys, offline: options.offline, tufCachePath: options.tufCachePath },
+    );
+    if (
+      artifact.origin.kind === "staged" &&
+      provenance.status === "missing" &&
+      options.rekor !== false
+    ) {
+      provenance = await provenanceFromRekor(artifact, provenance, options, deps, log);
+    }
+    log(
+      `provenance: ${provenance.status}${provenance.attestationSource === "rekor" ? " (from Rekor)" : ""}`,
+    );
   }
-  log("verifying provenance");
-  let provenance = await deps.verifyProvenance(
-    {
-      purl: artifact.purl,
-      sha512Hex: artifact.digests.sha512Hex,
-      attestations: artifact.attestations,
-    },
-    { registryKeys, offline: options.offline, tufCachePath: options.tufCachePath },
-  );
-  if (
-    artifact.origin.kind === "staged" &&
-    provenance.status === "missing" &&
-    options.rekor !== false
-  ) {
-    provenance = await provenanceFromRekor(artifact, provenance, options, deps, log);
-  }
-  log(
-    `provenance: ${provenance.status}${provenance.attestationSource === "rekor" ? " (from Rekor)" : ""}`,
-  );
 
   const source = chooseSource(provenance, options, log);
   const release = readTarball(artifact.tarball);
@@ -395,7 +449,9 @@ export async function runCheck(
       name: artifact.name,
       version: artifact.version,
       origin: artifact.origin.kind,
-      registry,
+      ...(artifact.origin.kind === "local"
+        ? { file: artifact.origin.file }
+        : { registry: artifact.origin.registry }),
       sha512: artifact.digests.sha512Hex,
       files: [...release.entries.values()].filter((entry) => entry.kind !== "directory").length,
     },

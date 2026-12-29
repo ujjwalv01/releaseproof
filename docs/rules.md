@@ -29,6 +29,9 @@ are compared with the certificate, never with what the build job says about itse
 verified provenance `--workflow` and `--ref` cannot be checked, and a `provenance-note` says
 so.
 
+A tarball checked from disk with `--tarball` has no provenance, and none is looked up for it,
+so its source is always the one named with `--repo` and `--commit`.
+
 ## Severities
 
 - **critical** — an attack signature on its own.
@@ -51,7 +54,7 @@ so.
 | `provenance-ref-unexpected` | high | The certified build ref does not match `--ref`, a full ref or a pattern such as `refs/tags/v*` (`*` matches inside a path segment, `**` across them). |
 | `publish-attestation-invalid` | high | The registry's own publish attestation does not verify. |
 | `provenance-unsupported` | medium | Provenance exists but is not GitHub Actions / SLSA v1. |
-| `provenance-missing` | medium | The registry has no attestations for the version. |
+| `provenance-missing` | medium / info | The registry has no attestations for the version. Info for a tarball checked from disk with `--tarball`: provenance is only created when a package is published, so there is nothing to look at yet. |
 | `provenance-signer-outside-repository` | medium | The signing workflow lives in another repository (shared reusable release workflows). |
 | `provenance-runner-self-hosted` | low | Built on a self-hosted runner. |
 | `publish-attestation-missing` | low | Provenance verifies but there is no registry publish attestation. Not reported for staged versions, which get one on approval. |
