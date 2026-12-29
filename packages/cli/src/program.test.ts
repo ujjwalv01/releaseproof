@@ -44,6 +44,14 @@ describe("releaseproof CLI", () => {
     expect(output).toMatch(/^ {2}2 {2}COULD NOT VERIFY, or a tool error/m);
   });
 
+  it("documents --tarball in check --help and parses it", () => {
+    const check = createProgram().commands.find((command) => command.name() === "check");
+    const help = check?.helpInformation().replace(/\s+/g, " ");
+    expect(help).toContain("--tarball <file>");
+    expect(help).toContain("needs --repo and --commit; no registry is contacted");
+    expect(check?.options.map((option) => option.long)).toContain("--tarball");
+  });
+
   it("documents --no-rekor, --report and --patch-lines in check --help", () => {
     const check = createProgram().commands.find((command) => command.name() === "check");
     const help = check?.helpInformation();

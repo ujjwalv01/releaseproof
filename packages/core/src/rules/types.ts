@@ -61,7 +61,8 @@ export interface PolicyContext {
 export interface RuleContext {
   name: string;
   version: string;
-  origin: "published" | "staged";
+  /** `local`: a tarball file on disk, checked without asking a registry. */
+  origin: "published" | "staged" | "local";
   /** The unsigned `repository` field from the manifest, when present. */
   manifestRepository: string | undefined;
   release: TarballContents;

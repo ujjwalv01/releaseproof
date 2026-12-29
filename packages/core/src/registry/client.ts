@@ -189,7 +189,7 @@ function describeStatus(response: Response, path: string, authHint?: string): st
 }
 
 /** Formats a byte cap for error messages: "512 MiB", or plain bytes when it is not whole MiB. */
-function formatLimit(maxBytes: number): string {
+export function formatLimit(maxBytes: number): string {
   const mib = maxBytes / (1024 * 1024);
   return Number.isInteger(mib) ? `${mib} MiB` : `${maxBytes} bytes`;
 }

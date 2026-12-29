@@ -41,7 +41,9 @@ export interface StagedItem {
 
 export type ArtifactOrigin =
   | { kind: "published"; registry: string }
-  | { kind: "staged"; registry: string; stageId: string; item: StagedItem };
+  | { kind: "staged"; registry: string; stageId: string; item: StagedItem }
+  /** A tarball read from disk. `file` is its base name only, never a directory. */
+  | { kind: "local"; file: string };
 
 /** A release tarball plus everything the registry told us about it. */
 export interface ReleaseArtifact {
@@ -51,10 +53,10 @@ export interface ReleaseArtifact {
   purl: string;
   tarball: Buffer;
   digests: Digests;
-  /** Null for staged artifacts: the registry exposes no `dist` for them. */
+  /** Null for staged and local artifacts: there is no registry `dist` for them. */
   dist: DistInfo | null;
   /** Unsigned, maintainer-supplied values from the manifest. Hints only, never proof. */
   hints: { gitHead?: string | undefined; repository?: string | undefined };
-  /** Null when the registry has no attestations for this version. */
+  /** Null when the registry has no attestations for this version, and for a local tarball. */
   attestations: AttestationsResponse | null;
 }

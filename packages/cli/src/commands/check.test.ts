@@ -675,3 +675,95 @@ describe("runCheckCommand with --patch-lines", () => {
     expect(jsonOut.out.join("")).not.toContain("\u001b[");
   });
 });
+
+describe("runCheckCommand with --tarball", () => {
+  const source = { repo: "https://github.com/o/r", commit: "b".repeat(40) };
+
+  it("passes the file to the check, with the package argument as a cross-check", async () => {
+    const runCheck = vi.fn(async (_options: CheckOptions) => fakeReport(0));
+    const { io: streams } = io();
+    const code = await runCheckCommand(
+      "x@1.0.0",
+      { tarball: "./x-1.0.0.tgz", ...source },
+      streams,
+      { runCheck },
+    );
+    expect(code).toBe(0);
+    expect(runCheck.mock.calls[0]?.[0]).toMatchObject({
+      spec: "x@1.0.0",
+      tarballPath: "./x-1.0.0.tgz",
+      repository: "https://github.com/o/r",
+      commit: "b".repeat(40),
+    });
+    expect(runCheck.mock.calls[0]?.[0].stageId).toBeUndefined();
+
+    await runCheckCommand(undefined, { tarball: "x.tgz", ...source }, streams, { runCheck });
+    expect(runCheck.mock.calls[1]?.[0]).toMatchObject({ spec: undefined, tarballPath: "x.tgz" });
+  });
+
+  it.each([
+    ["--stage", { stage: "123e4567-e89b-12d3-a456-426614174000" }],
+    ["--registry", { registry: "https://registry.example.test/" }],
+    ["--token", { token: "secret-token" }],
+  ])("refuses --tarball together with %s, with exit code 2 and no check", async (flag, extra) => {
+    const runCheck = vi.fn(async () => fakeReport(0));
+    const { out, err, io: streams } = io();
+    const code = await runCheckCommand(
+      undefined,
+      { tarball: "x.tgz", ...source, ...extra, quiet: true },
+      streams,
+      { runCheck },
+    );
+    expect(code).toBe(2);
+    expect(runCheck).not.toHaveBeenCalled();
+    expect(err).toEqual([
+      `error: --tarball cannot be combined with ${flag}: a tarball on disk is checked without a registry\n`,
+    ]);
+    expect(out).toEqual([]);
+    expect(err.join("")).not.toContain("secret-token");
+  });
+
+  it.each(["", "   ", "a\0b"])("rejects the empty or malformed path %j", async (tarball) => {
+    const runCheck = vi.fn(async () => fakeReport(0));
+    const { err, io: streams } = io();
+    const code = await runCheckCommand(undefined, { tarball, ...source }, streams, { runCheck });
+    expect(code).toBe(2);
+    expect(runCheck).not.toHaveBeenCalled();
+    expect(err).toEqual([`error: --tarball expects a file path, got ${JSON.stringify(tarball)}\n`]);
+  });
+
+  it("prints the local file in the text report and no registry in the JSON report", async () => {
+    const report = fakeReport(0);
+    report.package = {
+      name: "x",
+      version: "1.0.0",
+      origin: "local",
+      file: "x-1.0.0.tgz",
+      sha512: "ab".repeat(32),
+      files: 1,
+    };
+    const runCheck = vi.fn(async () => report);
+    const text = io();
+    await runCheckCommand(undefined, { tarball: "dir/x-1.0.0.tgz", ...source }, text.io, {
+      runCheck,
+    });
+    expect(text.out.join("")).toContain("Package      x@1.0.0 (local file x-1.0.0.tgz), 1 files");
+    const json = io();
+    await runCheckCommand(
+      undefined,
+      { tarball: "dir/x-1.0.0.tgz", ...source, json: true },
+      json.io,
+      {
+        runCheck,
+      },
+    );
+    expect(JSON.parse(json.out.join("")).package).toEqual({
+      name: "x",
+      version: "1.0.0",
+      origin: "local",
+      file: "x-1.0.0.tgz",
+      sha512: "ab".repeat(32),
+      files: 1,
+    });
+  });
+});

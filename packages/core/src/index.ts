@@ -5,6 +5,7 @@ export * from "./diff/text.js";
 export * from "./errors.js";
 export * from "./exit-code.js";
 export * from "./fetch/digests.js";
+export * from "./fetch/local.js";
 export * from "./fetch/published.js";
 export * from "./fetch/staged.js";
 export * from "./fetch/types.js";

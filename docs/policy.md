@@ -65,7 +65,8 @@ Each entry names one rule, one file or `package.json` field, and why:
 Acknowledgements count only for a release with **verified provenance** that names the commit
 the file was read from. For a commit you named yourself with `--repo` and `--commit`, the
 list is not used, the report says so ([`policy-note`](./rules.md#policy-rules)), and every
-difference is judged. Without that rule, someone with a stolen publish token could publish a
+difference is judged. That includes a tarball on disk checked with `--tarball`: it has no
+provenance yet. The build settings of the file still apply there. Without that rule, someone with a stolen publish token could publish a
 tarball without provenance and hide a change in a file your policy acknowledges.
 
 A finding is acknowledged when **every** path or field it names has an entry. It then:
