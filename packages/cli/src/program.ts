@@ -12,11 +12,17 @@ export function createProgram(): Command {
 
   program
     .command("check")
-    .description("Rebuild a published or staged version from its source and compare the two")
+    .description(
+      "Rebuild a published or staged version, or a tarball on disk, from its source and compare the two",
+    )
     .argument("[package]", "<name>@<version>, for example sigstore@5.0.0")
     .option(
       "--stage <id>",
       "check a staged version by its stage id instead (needs a registry token)",
+    )
+    .option(
+      "--tarball <file>",
+      "check a tarball file on disk instead, for example before publishing it (needs --repo and --commit; no registry is contacted)",
     )
     .option("--registry <url>", "registry base URL (default: https://registry.npmjs.org/)")
     .option(

@@ -29,15 +29,27 @@ export function provenanceRules(context: RuleContext): Finding[] {
       });
       break;
     case "missing":
-      findings.push({
-        id: "provenance-missing",
-        severity: "medium",
-        title: "no provenance",
-        detail:
-          context.origin === "staged"
-            ? "Staged versions do not expose attestations before approval, so the source could not be certified."
-            : "The registry has no provenance for this version, so nothing certifies which commit it was built from.",
-      });
+      findings.push(
+        context.origin === "local"
+          ? {
+              // Nothing is wrong with the tarball: provenance cannot exist before publishing.
+              // The verdict already says that the source was named, not certified.
+              id: "provenance-missing",
+              severity: "info",
+              title: "no provenance",
+              detail:
+                "A tarball on disk has no provenance: it is created when the package is published. Nothing certifies which commit this file was built from, so the source is the one you named.",
+            }
+          : {
+              id: "provenance-missing",
+              severity: "medium",
+              title: "no provenance",
+              detail:
+                context.origin === "staged"
+                  ? "Staged versions do not expose attestations before approval, so the source could not be certified."
+                  : "The registry has no provenance for this version, so nothing certifies which commit it was built from.",
+            },
+      );
       break;
     default:
       break;
@@ -133,8 +145,9 @@ export function provenanceRules(context: RuleContext): Finding[] {
         title: "the registry's publish attestation does not verify",
         detail: publish.problem ?? "unknown problem",
       });
-    } else if (publish.status === "missing" && context.origin !== "staged") {
-      // A staged version gets its publish attestation when it is approved, not before.
+    } else if (publish.status === "missing" && context.origin === "published") {
+      // A staged version gets its publish attestation when it is approved, not before, and a
+      // tarball on disk has not been published at all.
       findings.push({
         id: "publish-attestation-missing",
         severity: "low",
