@@ -197,13 +197,22 @@ function findingLines(finding: Finding, options: FormatOptions): string {
   return out;
 }
 
+/** Where the tarball came from: the registry's host, or the file name of a local tarball. */
+function originText(pkg: CheckReport["package"]): string {
+  if (pkg.origin === "local") {
+    return pkg.file ? `local file ${pkg.file}` : "local file";
+  }
+  const host = pkg.registry ? new URL(pkg.registry).host : "unknown registry";
+  return `${host}${pkg.origin === "staged" ? ", staged" : ""}`;
+}
+
 /** The human-readable report. Plain text, no colour, stable layout. */
 export function formatReport(report: CheckReport, options: FormatOptions = {}): string {
   const { package: pkg, verdict } = report;
   let out = `releaseproof check ${pkg.name}@${pkg.version}\n\n`;
   out += row(
     "Package",
-    `${pkg.name}@${pkg.version} (${new URL(pkg.registry).host}${pkg.origin === "staged" ? ", staged" : ""}), ${pkg.files} files, sha512 ${pkg.sha512.slice(0, 12)}…`,
+    `${pkg.name}@${pkg.version} (${originText(pkg)}), ${pkg.files} files, sha512 ${pkg.sha512.slice(0, 12)}…`,
   );
   out += provenanceLines(report);
   out += rebuildLines(report);

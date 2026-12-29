@@ -1,0 +1,59 @@
+name: Verify published release
+
+# Runs the released Action from the Marketplace, the way any user would, on the version of
+# releaseproof that npm serves: provenance, rebuild from the certified commit, compare.
+# release.yml checks the staged tarball before the approval; this checks the published one
+# after it. Never runs on pull_request_target.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version on npm to check. Empty means the version in packages/cli/package.json.
+        required: false
+
+# Nothing by default; the job only reads the code. No secrets are used.
+permissions: {}
+
+jobs:
+  verify:
+    name: releaseproof check on the published version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The root package.json is the private workspace root, so the package is named below
+      # and its version is read from the CLI package.
+      - name: Read the version to check
+        id: version
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          version="${REQUESTED:-$(jq -r .version packages/cli/package.json)}"
+          # The value becomes a step output: accept one exact version and nothing else.
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::the version to check must be an exact version such as 1.2.3"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Pinned to the commit of the v0.3.0 tag; Dependabot proposes the next release.
+      - name: releaseproof check
+        uses: ujjwalv01/releaseproof@27a545d3067cdf6c894ea3f95dfd1278df332fa4 # v0.3.0
+        with:
+          package: releaseproof
+          version: ${{ steps.version.outputs.version }}
+          # Only certified provenance may name the source: no fallback to this commit.
+          commit: ""
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: releaseproof-report
+          path: releaseproof-report.json
