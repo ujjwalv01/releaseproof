@@ -78,6 +78,9 @@ jobs:
       - run: pnpm test
       - name: Smoke test CLI
         run: node packages/cli/dist/index.js --version
+      - name: Smoke test closed output pipe
+        shell: bash
+        run: (sleep 1; node packages/cli/dist/index.js --help) | true
       # The CLI is published from a pnpm-packed tarball (see release.yml). Catch a manifest
       # that would ship pnpm-only specifiers before it ever reaches the registry.
       - name: "Packed manifest must not contain catalog:/workspace: specifiers"

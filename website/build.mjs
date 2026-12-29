@@ -41,6 +41,7 @@ export const PAGES = [
     output: "real-world-results.html",
     label: "Results",
   },
+  { source: "docs/architecture.md", output: "architecture.html", label: "Code map" },
   { source: "docs/design-rebuild.md", output: "design-rebuild.html", label: "Design: rebuild" },
   { source: "docs/design-action.md", output: "design-action.html", label: "Design: Action" },
   { source: "docs/spike-npm.md", output: "spike-npm.html", label: "npm notes" },
@@ -307,17 +308,17 @@ export function renderRobotsTxt() {
 }
 
 /** One page of the site: header, menu, the rendered Markdown and a sidebar of boxes. */
-export function renderPage({ page, body, site, headings = [] }) {
+export function renderPage({ page, body, site, headings = [], base = "" }) {
   const isHome = page.output === "index.html";
   const title = isHome ? "releaseproof · Home" : `${page.label} · releaseproof`;
   const description = isHome
     ? "releaseproof verifies that an npm release matches its source: it rebuilds the package from the certified commit and compares the two, file by file."
     : `releaseproof documentation: ${page.label}`;
-  const canonicalUrl = pageUrl(page);
+  const canonicalUrl = page.source ? pageUrl(page) : undefined;
   const menu = site.pages
     .map((item) => {
       const current = item === page ? ' aria-current="page"' : "";
-      return `<li><a href="${item.output}"${current}>${escapeHtml(item.label)}</a></li>`;
+      return `<li><a href="${base}${item.output}"${current}>${escapeHtml(item.label)}</a></li>`;
     })
     .join("\n");
   const hasToc = headings.length >= MIN_TOC_SECTIONS;
@@ -331,6 +332,16 @@ export function renderPage({ page, body, site, headings = [] }) {
   const built = site.commit
     ? ` · built from <a href="${REPOSITORY}/commit/${site.commit}">${site.commit.slice(0, 7)}</a>`
     : "";
+  const ogUrlMeta = canonicalUrl
+    ? `<meta property="og:url" content="${escapeHtml(canonicalUrl)}">\n`
+    : "";
+  const robotsMeta = page.source ? "" : '<meta name="robots" content="noindex">\n';
+  const canonicalLink = canonicalUrl
+    ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">\n`
+    : "";
+  const editLink = page.source
+    ? `\n<p class="edit-link"><a href="${REPOSITORY}/edit/main/${page.source}">Edit this page on GitHub</a></p>`
+    : "";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -338,21 +349,19 @@ export function renderPage({ page, body, site, headings = [] }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}">
 <meta name="description" content="${escapeHtml(description)}">
-<meta property="og:title" content="${escapeHtml(title)}">
+${robotsMeta}<meta property="og:title" content="${escapeHtml(title)}">
 <meta property="og:description" content="${escapeHtml(description)}">
-<meta property="og:url" content="${escapeHtml(canonicalUrl)}">
-<meta property="og:type" content="website">
+${ogUrlMeta}<meta property="og:type" content="website">
 <meta property="og:site_name" content="releaseproof">
 <title>${escapeHtml(title)}</title>
-<link rel="canonical" href="${escapeHtml(canonicalUrl)}">
-<link rel="icon" href="images/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+${canonicalLink}<link rel="icon" href="${base}images/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="${base}style.css">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
 <div class="page">
 <header class="masthead">
-<a class="brand" href="index.html"><img src="images/favicon.svg" width="44" height="44" alt=""><span class="brand-name">releaseproof</span></a>
+<a class="brand" href="${base}index.html"><img src="${base}images/favicon.svg" width="44" height="44" alt=""><span class="brand-name">releaseproof</span></a>
 <p class="tagline">Verify that an npm release matches its source before you trust it</p>
 </header>
 <nav class="menu" aria-label="Site">
@@ -362,15 +371,14 @@ ${menu}
 </nav>
 <div class="layout">
 <main id="content" class="box content" tabindex="-1">
-${mobileToc}${body}
-<p class="edit-link"><a href="${REPOSITORY}/edit/main/${page.source}">Edit this page on GitHub</a></p>
+${mobileToc}${body}${editLink}
 </main>
 <aside class="sidebar" aria-label="About the project">
 ${sidebarToc}<section class="box">
 <h2 class="caption">About</h2>
 <ul>
-<li>Version <a href="changelog.html">${escapeHtml(site.version)}</a></li>
-<li><a href="rules.html">${site.ruleCount} rules</a> with graded severity</li>
+<li>Version <a href="${base}changelog.html">${escapeHtml(site.version)}</a></li>
+<li><a href="${base}rules.html">${site.ruleCount} rules</a> with graded severity</li>
 <li>MIT licensed, no telemetry</li>
 </ul>
 </section>
@@ -448,6 +456,17 @@ function readRuleCount(root) {
   return Number(count);
 }
 
+export function renderNotFoundPage(site) {
+  const base = new URL(SITE_URL).pathname;
+  const body = `<h1>Page not found</h1>\n<p>This page does not exist. It may have been moved or renamed.</p>\n<p><a href="${base}">Go to the home page</a>, or choose a page from the menu above.</p>`;
+  return renderPage({
+    page: { output: "404.html", label: "Page not found" },
+    body,
+    site,
+    base,
+  });
+}
+
 /** Builds every page into `outDir`. Throws, writing nothing more, when a link is broken. */
 export function build({
   root = ROOT,
@@ -484,6 +503,7 @@ export function build({
   for (const [file, contents] of html) {
     writeFileSync(path.join(outDir, file), contents);
   }
+  writeFileSync(path.join(outDir, "404.html"), renderNotFoundPage(site));
   writeFileSync(path.join(outDir, "sitemap.xml"), renderSitemap(PAGES));
   writeFileSync(path.join(outDir, "robots.txt"), renderRobotsTxt());
   for (const asset of assets) {

@@ -75344,12 +75344,24 @@ var UNEXPECTED_PATHS = [
   { pattern: /^\.vscode\//, why: "editor settings can run tasks when the folder is opened" },
   { pattern: /^\.idea\//, why: "editor settings can run tasks when the folder is opened" },
   {
-    pattern: /^\.(claude|cursor|windsurf|aider|codex)(\/|rules$|\.md$)/,
+    pattern: /^\.(claude|cursor|windsurf|aider|codex|roo)(\/|rules$|\.md$)/,
+    why: "instructions for AI coding tools can steer them into running commands"
+  },
+  {
+    pattern: /^\.(gemini|continue|kiro|amazonq|junie)\/|^\.clinerules(\/|$)|^\.aider\.conf\.yml$/,
     why: "instructions for AI coding tools can steer them into running commands"
   },
   {
     pattern: /^(CLAUDE|AGENTS|GEMINI|COPILOT)\.md$/i,
     why: "instructions for AI coding tools can steer them into running commands"
+  },
+  {
+    pattern: /^\.mcp\.json$/,
+    why: "MCP server definitions tell AI coding tools which commands to start"
+  },
+  {
+    pattern: /^\.devcontainer(\/|\.json$)/,
+    why: "dev container settings run commands when the folder is opened in a container"
   },
   { pattern: /^\.git\//, why: "a .git directory inside a package is never intentional" },
   {
