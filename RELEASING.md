@@ -74,9 +74,16 @@ the workflow is right and this file needs a fix.
    (`uses: ujjwalv01/releaseproof@vX.Y.Z`), so the tag has to carry the `action/dist` that
    belongs to the version.
 
-8. **Update the pinned tag in the docs.** `README.md` and `docs/faq.md` show the Action with
+8. **Watch the check of the published version.** Publishing the GitHub release starts the
+   "Verify published release" workflow. It runs the released Action, the way any user
+   would, on the version npm now serves, and must end in `MATCHES SOURCE`. Step 3 checked
+   the staged tarball before the approval; this checks the published one after it. It can
+   also be started by hand for any version.
+
+9. **Update the pinned tag in the docs.** `README.md` and `docs/faq.md` show the Action with
    the latest tag; `grep -rn "releaseproof@v" README.md docs/` finds every place. Past
-   releases also got a row in `docs/real-world-results.md`.
+   releases also got a row in `docs/real-world-results.md`. The workflow of step 8 pins the
+   Action by commit; Dependabot proposes the new pin.
 
 ## While a version waits for approval
 

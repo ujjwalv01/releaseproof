@@ -285,6 +285,17 @@ describe("RELEASING.md", () => {
     expect(guide).toContain("for 90 days");
   });
 
+  it("names the workflow that checks the published version, as that workflow names itself", () => {
+    const verify = readFileSync(
+      new URL("../workflows/verify-release.yml", import.meta.url),
+      "utf8",
+    );
+    expect(verify).toMatch(/^name: Verify published release$/m);
+    expect(verify).toMatch(/^ {2}release:\n {4}types: \[published\]$/m);
+    expect(verify).toMatch(/^ {2}workflow_dispatch:$/m);
+    expect(guide).toContain('"Verify published release" workflow');
+  });
+
   it("names the summaries the stage script writes", () => {
     const script = readFileSync(new URL("./release-stage.mjs", import.meta.url), "utf8");
     for (const heading of ["Already staged", "Not staged: 409 Conflict"]) {
