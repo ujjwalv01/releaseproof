@@ -167,10 +167,14 @@ describe("parsePolicy", () => {
       "provenance-repository-differs-from-manifest",
       "provenance-trigger-unusual",
       "provenance-ref-unusual",
+      "provenance-workflow-unexpected",
+      "provenance-ref-unexpected",
       "provenance-missing",
       "publish-attestation-invalid",
       "policy-problem",
       "rebuild-manifest-unreadable",
+      // High, not critical, and still never acknowledged: it points at risky lines.
+      "suspicious-code-added",
     ])("refuses an entry for %s", (rule) => {
       for (const target of [{ path: "package.json" }, { field: "scripts.postinstall" }]) {
         const read = entry({ rule, ...target, reason });

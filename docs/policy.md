@@ -39,6 +39,8 @@ schema is at <https://ujjwalv01.github.io/releaseproof/schema/v1.json>.
   [`policy-problem`](./rules.md#policy-rules).
 - `--no-policy` (the Action's `policy: "false"`) leaves the file unused: the build is
   detected as if it were not there, and every difference is judged.
+- With `--no-rebuild` (the Action's `rebuild: "false"`) no commit is fetched, so the file is
+  not read at all.
 
 ## What it can set
 
@@ -116,11 +118,14 @@ single `*` that stands for the rest of one file name: `dist/chunk-*` covers
   code the source does not produce, a file replaced by a link or a directory, an unreadable
   archive or `package.json`.
 - Every provenance finding, whatever its severity.
+- [`suspicious-code-added`](./rules.md#risky-patterns-in-added-lines): a risky line that the
+  release adds to a file the source also has.
 - Anything that is not in the two tables above.
 
-An entry for one of these is reported as a problem and does nothing. A critical finding on a
+An entry for one of these is reported as a problem and does nothing. Such a finding on a
 file you acknowledged still makes the release differ: acknowledging `file-added` for
-`build/addon.node` does not acknowledge `native-code-added` for it.
+`build/addon.node` does not acknowledge `native-code-added` for it, and acknowledging
+`file-changed` for `lib/config.js` does not acknowledge a `suspicious-code-added` line in it.
 
 ### Entries that cover nothing
 
@@ -139,7 +144,8 @@ Read this before you rely on it.
   that kept your file. It does not stop anyone who edits the file. To pin the repository,
   pass `--repo` from the place that runs the check (the Action does this by default).
 - **An acknowledged file is not compared.** Whatever the release has at that path is
-  accepted, unless it trips a critical rule. Only a release with verified provenance gets
+  accepted, unless it trips a critical rule or, in a file the source also has, adds a line
+  that `suspicious-code-added` reports. Only a release with verified provenance gets
   that far, so a stolen token alone is not enough; but if your release job itself is
   compromised, an acknowledged path is where the change can hide. Keep the list short and exact, prefer a
   data file to code, and fix a build that is not reproducible rather than acknowledging its

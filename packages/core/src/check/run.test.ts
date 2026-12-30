@@ -1084,6 +1084,36 @@ describe("runCheck with a policy file in the source commit (#244)", () => {
     });
   });
 
+  it("does not let an acknowledged file hide a risky line that the release added to it", async () => {
+    const report = await runCheck(
+      spec,
+      depsWithPolicy({
+        release: "attacked-modified",
+        policy: { acknowledge: [{ rule: "file-changed", path: "lib/greet.js", reason }] },
+      }),
+    );
+    expect(report.verdict.findings.map((finding) => `${finding.severity}:${finding.id}`)).toEqual([
+      "high:suspicious-code-added",
+      "info:file-changed",
+    ]);
+    expect(report.verdict.acknowledged).toBe(1);
+    expect(report.verdict.status).toBe("differs-from-source");
+    expect(report.verdict.exitCode).toBe(1);
+  });
+
+  it("reads no policy when the rebuild is left out: no commit is fetched", async () => {
+    const deps = depsWithPolicy({
+      release: "attacked-extra-file",
+      policy: { acknowledge: [telemetry] },
+    });
+    const report = await runCheck({ ...spec, rebuild: false }, deps);
+    expect(deps.calls).toEqual([]);
+    expect(report.policy).toBeUndefined();
+    expect(report.verdict.acknowledged).toBe(0);
+    expect(report.verdict.status).toBe("could-not-verify");
+    expect(report.rebuild?.status).toBe("skipped");
+  });
+
   it("judges every difference with policy: false, and tells the rebuild not to use the file", async () => {
     const deps = depsWithPolicy({
       release: "attacked-extra-file",
