@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToolError } from "../errors.js";
-import { createDockerClient } from "./docker.js";
+import { createDockerClient, WITHOUT_DOCKER } from "./docker.js";
 
 const execaMock = vi.hoisted(() => vi.fn());
 vi.mock("execa", () => ({ execa: execaMock }));
@@ -81,7 +81,7 @@ describe("serverVersion", () => {
       .catch((error: unknown) => error);
     expect(error).toBeInstanceOf(ToolError);
     expect(error).toMatchObject({
-      message: `${advice}: docker version --format failed: ${detail}`,
+      message: `${advice}: docker version --format failed: ${detail}\n${WITHOUT_DOCKER}`,
       cause: expect.objectContaining({ message: `docker version --format failed: ${detail}` }),
     });
     expect(execaMock).toHaveBeenCalledExactlyOnceWith(
@@ -95,9 +95,14 @@ describe("serverVersion", () => {
     const cause = new Error("unexpected runner rejection");
     execaMock.mockRejectedValue(cause);
     await expect(createDockerClient().serverVersion()).rejects.toMatchObject({
-      message: `${fallback}: ${cause.message}`,
+      message: `${fallback}: ${cause.message}\n${WITHOUT_DOCKER}`,
       cause,
     });
+  });
+
+  it("names the way to check without Docker in every such error", () => {
+    expect(WITHOUT_DOCKER).toContain("--no-rebuild");
+    expect(WITHOUT_DOCKER).toContain('rebuild: "false"');
   });
 
   it("returns the trimmed server version using the configured binary", async () => {

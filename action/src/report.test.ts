@@ -169,6 +169,22 @@ describe("renderMarkdown", () => {
     ]);
   });
 
+  it("lists suspicious-code-added before the other findings of its severity, once", () => {
+    const value = withFindings([
+      finding("file-changed", "high"),
+      finding("file-added", "high"),
+      finding("suspicious-code-added", "high"),
+      finding("provenance-invalid", "critical"),
+      finding("suspicious-code-added", "high"),
+    ]);
+    expect(renderMarkdown(value, "report").match(/^- .*$/gm)).toEqual([
+      `- **critical** [\`provenance-invalid\`](${RULES_URL}#provenance-invalid)`,
+      `- **high** [\`suspicious-code-added\`](${RULES_URL}#suspicious-code-added) (2)`,
+      `- **high** [\`file-added\`](${RULES_URL}#file-added)`,
+      `- **high** [\`file-changed\`](${RULES_URL}#file-changed)`,
+    ]);
+  });
+
   it("links a non-kebab-case finding id to the rules page without an anchor", () => {
     const md = renderMarkdown(
       withFindings([

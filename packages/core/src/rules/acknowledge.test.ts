@@ -170,12 +170,23 @@ describe("applyAcknowledgements on the fixture packages", () => {
 
   it("acknowledges a changed file and a missing file by their own rules", async () => {
     const changed = await fixtureContext("attacked-modified");
-    expect(
-      run(changed, policyWith([{ rule: "file-changed", path: "lib/greet.js", reason }])),
-    ).toMatchObject({ acknowledged: 1, differences: { acknowledged: 1, unexplained: 0 } });
+    const covered = run(
+      changed,
+      policyWith([{ rule: "file-changed", path: "lib/greet.js", reason }]),
+    );
+    expect(covered).toMatchObject({
+      acknowledged: 1,
+      differences: { acknowledged: 1, unexplained: 0 },
+    });
+    // The change to the file is acknowledged; the risky line it added is not, and stays high.
+    expect(ids(covered.findings)).toEqual(["high:suspicious-code-added", "info:file-changed"]);
     // The wrong rule for the same file covers nothing, and says so.
     const wrong = run(changed, policyWith([{ rule: "file-added", path: "lib/greet.js", reason }]));
-    expect(ids(wrong.findings)).toEqual(["high:file-changed", "medium:policy-problem"]);
+    expect(ids(wrong.findings)).toEqual([
+      "high:suspicious-code-added",
+      "high:file-changed",
+      "medium:policy-problem",
+    ]);
     expect(wrong.differences).toEqual({ acknowledged: 0, unexplained: 1 });
 
     const missing = await fixtureContext("clean", "attacked-extra-file");

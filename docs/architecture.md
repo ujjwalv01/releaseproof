@@ -129,8 +129,12 @@ of `Finding`, with types in [`types.ts`](../packages/core/src/rules/types.ts). `
 [`repository.ts`](../packages/core/src/rules/repository.ts) and
 [`policy.ts`](../packages/core/src/rules/policy.ts).
 [`acknowledge.ts`](../packages/core/src/rules/acknowledge.ts) holds `applyAcknowledgements`,
-which `buildVerdict` runs after the rules to apply what the policy file acknowledges. See
-[rules.md](rules.md) for the rule ids and severities.
+which `buildVerdict` runs after the rules to apply what the policy file acknowledges.
+[`added-code.ts`](../packages/core/src/rules/added-code.ts) holds `scanAddedCode`, which the
+file rules use to find risky lines that a release added to a file the source also has.
+[`expectations.ts`](../packages/core/src/rules/expectations.ts) holds what the caller said to
+expect of the provenance (`--repo`, `--workflow`, `--ref`) and `refMatches`, which compares a
+ref with a pattern. See [rules.md](rules.md) for the rule ids and severities.
 
 ### `verdict/`
 
@@ -163,6 +167,10 @@ and its options. `runCheckCommand` in
 [`commands/check.ts`](../packages/cli/src/commands/check.ts) validates the options, calls
 `runCheck`, writes progress to stderr and the report to stdout, and returns the verdict's exit
 code. [`packages/cli/tsup.config.ts`](../packages/cli/tsup.config.ts) bundles core into the CLI.
+
+[`packages/cli/README.md`](../packages/cli/README.md) is the page that npmjs.com shows for the
+package. It ships inside the tarball and stays as it is for that version, so it is short and
+uses absolute links only; a test next to it keeps it so.
 
 ## The GitHub Action
 

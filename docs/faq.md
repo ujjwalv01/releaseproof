@@ -112,6 +112,41 @@ provenance and no `--commit`, still ends in `COULD NOT VERIFY`.
 
 ---
 
+## How do I make sure a release came from my release workflow (`--workflow`, `--ref`)?
+
+`--repo` says which repository a release must come from. That still leaves a gap: anyone who
+can push to the repository, or get a pull request merged, can add a second workflow file,
+start it by hand and publish from it. The release then has valid provenance from the right
+repository.
+
+`--workflow` and `--ref` close that gap by naming the workflow file and the ref you release
+from:
+
+```bash
+npx releaseproof check @myorg/pkg@1.2.3 \
+  --repo https://github.com/myorg/pkg \
+  --workflow .github/workflows/release.yml \
+  --ref "refs/tags/v*"
+```
+
+- `--workflow` is the path of the workflow file in the repository. It is compared exactly,
+  case included. A release built by another file is the critical finding
+  `provenance-workflow-unexpected`, and the verdict is DIFFERS FROM SOURCE even when every
+  file matches.
+- `--ref` is a full ref such as `refs/heads/main`, or a pattern: `*` matches inside one path
+  segment (`refs/tags/v*`), `**` across segments (`refs/heads/release/**`). A ref that does
+  not match is the high finding `provenance-ref-unexpected`.
+- Both are compared with the certificate GitHub issued for the build, never with what the
+  build job says about itself.
+- Without verified provenance there is nothing to compare with. A note in the findings says
+  that the option could not be checked; it is never counted as met.
+- A value that could never match (an absolute path, a path with `..`, a branch name without
+  `refs/`) is a usage error with exit code `2`.
+
+In the GitHub Action the inputs are `workflow` and `ref`.
+
+---
+
 ## Why is Docker required, and what exactly runs inside the containers?
 
 The rebuild has to run the project's own install and build steps, which means running code
@@ -133,6 +168,51 @@ The rebuild is split into stages that share one Docker volume:
 Keeping the build offline means a malicious build step cannot fetch extra code or send
 anything out. The design and the reasons behind each choice are in
 [docs/design-rebuild.md](design-rebuild.md).
+
+---
+
+## Can I run a check without Docker (`--no-rebuild`)?
+
+Partly. `--no-rebuild` leaves out the two steps that need Docker, the rebuild and the
+comparison, and does everything else:
+
+```bash
+npx releaseproof check sigstore@5.0.0 --no-rebuild
+```
+
+- The tarball and its attestations are fetched and the provenance is verified against the
+  Sigstore trust root, as usual. For a staged version the Rekor lookup still runs.
+- The rules that only need the release tarball and the provenance still run: an install
+  script, native code, unexpected files such as `.github/` or `.npmrc`, a provenance that names
+  another repository than `--repo`. See [docs/rules.md](rules.md).
+- Nothing is compared with the source. The rules that need the rebuilt tarball (a changed or
+  added file, an added install script, a changed dependency) cannot fire.
+- The verdict is therefore always `COULD NOT VERIFY`, exit code `2`, whatever the provenance
+  says. The report shows `Rebuild      not run (--no-rebuild)`, and the JSON report has
+  `rebuild.status: "skipped"`, so a script cannot mistake the run for a match.
+- `docker` is never called, so it works on a machine that has none.
+
+Use it for a first look (does this version have verified provenance, from which repository
+and workflow, and does anything stand out), or where Docker is not available, such as macOS
+runners. It does not replace the check: a tampered file in a release with valid provenance is
+only found by rebuilding.
+
+`--image`, `--node`, `--build-command`, `--memory` and `--keep-volume` only configure the
+rebuild; together with `--no-rebuild` they are a usage error.
+
+In the GitHub Action the input is `rebuild: "false"`. The verdict is then always
+`could-not-verify`, so with the default `fail-on: non-zero` the job always fails. Set
+`fail-on: never` and decide on the outputs:
+
+```yaml
+- uses: ujjwalv01/releaseproof@<tag> # a release newer than v0.3.0; it has the rebuild input
+  id: releaseproof
+  with:
+    rebuild: "false"
+    fail-on: never
+- if: contains(fromJSON('["critical", "high"]'), steps.releaseproof.outputs.highest-severity)
+  run: exit 1
+```
 
 ---
 

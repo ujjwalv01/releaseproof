@@ -30,6 +30,9 @@ export function isCodeFile(path: string, content: Uint8Array): boolean {
   return isCodePath(path) || (content[0] === 0x23 && content[1] === 0x21);
 }
 
+/** Code that turns a string into running code. Shared with the scan of added lines. */
+export const DYNAMIC_EVAL = /\beval\s*\(|\bnew\s+Function\s*\(|\bFunction\s*\(\s*["'`]/;
+
 function count(text: string, pattern: RegExp): number {
   return text.match(pattern)?.length ?? 0;
 }
@@ -61,7 +64,7 @@ export function analyzeCode(text: string): CodeSignals {
     reasons.push(`${hexEscapes} hex or unicode escape sequences`);
     score += 1;
   }
-  const dynamicEval = /\beval\s*\(|\bnew\s+Function\s*\(|\bFunction\s*\(\s*["'`]/.test(text);
+  const dynamicEval = DYNAMIC_EVAL.test(text);
   if (dynamicEval) {
     reasons.push("dynamic code evaluation (eval / Function)");
     score += 1;

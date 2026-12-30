@@ -2,6 +2,7 @@ import type { DiffResult } from "../diff/compare.js";
 import type { TarballContents } from "../diff/tarball.js";
 import type { Acknowledgement } from "../policy/policy.js";
 import type { ProvenanceResult } from "../provenance/types.js";
+import type { Expectations } from "./expectations.js";
 
 /**
  * critical: an attack signature on its own.
@@ -71,13 +72,10 @@ export interface RuleContext {
   diff: DiffResult | undefined;
   provenance: ProvenanceResult;
   /**
-   * What to expect: `--repo`, or the `repository` of the source's policy file when the
-   * option was not given. `repositoryFrom` says which; it defaults to the option.
+   * What to expect of the provenance: `--repo`, `--workflow` and `--ref`. Without `--repo`,
+   * the repository can come from the source's policy file; `repositoryFrom` says which.
    */
-  expectations: {
-    repository?: string | undefined;
-    repositoryFrom?: "option" | "policy" | undefined;
-  };
+  expectations: Expectations;
   /** The policy of the source commit. Undefined when no commit was inspected. */
   policy?: PolicyContext | undefined;
   /** Warnings from the build planner (version mismatch, no lockfile…). */
@@ -86,12 +84,30 @@ export interface RuleContext {
 
 export type Rule = (context: RuleContext) => Finding[];
 
-/** Most severe first, then by id, then by first path: deterministic output. */
+/**
+ * Rule ids that come first among findings of the same severity: they point at the few lines
+ * to read before the long list of changed files and their patches.
+ */
+const FIRST_WITHIN_SEVERITY: readonly string[] = ["suspicious-code-added"];
+
+function rankWithinSeverity(id: string): number {
+  const index = FIRST_WITHIN_SEVERITY.indexOf(id);
+  return index === -1 ? FIRST_WITHIN_SEVERITY.length : index;
+}
+
+/**
+ * Most severe first; within a severity the ids in `FIRST_WITHIN_SEVERITY`, then by id, then
+ * by first path: deterministic output.
+ */
 export function sortFindings(findings: Finding[]): Finding[] {
   return [...findings].sort((a, b) => {
     const bySeverity = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
     if (bySeverity !== 0) {
       return bySeverity;
+    }
+    const byRank = rankWithinSeverity(a.id) - rankWithinSeverity(b.id);
+    if (byRank !== 0) {
+      return byRank;
     }
     const byId = a.id.localeCompare(b.id);
     if (byId !== 0) {

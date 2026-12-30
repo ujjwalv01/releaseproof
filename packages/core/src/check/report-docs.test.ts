@@ -158,6 +158,52 @@ describe("docs/json-report.md", () => {
     assertDocumented(fieldsOf(report), readFileSync(doc, "utf8"));
   });
 
+  it("documents the report of a run without a rebuild, and its status", async () => {
+    const tarball = await packFixture("clean");
+    const deps: CheckDeps = {
+      fetchPublished: async () => ({
+        origin: { kind: "published", registry: "https://registry.npmjs.org/" },
+        name: "@releaseproof/fixture",
+        version: "1.0.0",
+        purl: "pkg:npm/%40releaseproof/fixture@1.0.0",
+        tarball,
+        digests: computeDigests(tarball),
+        dist: {},
+        hints: {},
+        attestations: null,
+      }),
+      fetchStaged: async () => {
+        throw new Error("unexpected staged fetch");
+      },
+      fetchLocal: async () => {
+        throw new Error("unexpected local fetch");
+      },
+      fetchRegistryKeys: async () => [],
+      verifyProvenance: async () => verifiedProvenance(),
+      findRekorProvenance: async () => {
+        throw new Error("unexpected Rekor lookup");
+      },
+      rebuildPackage: async () => {
+        throw new Error("unexpected rebuild");
+      },
+    };
+    const report = await runCheck({ spec: "@releaseproof/fixture@1.0.0", rebuild: false }, deps);
+    expect(report.rebuild?.status).toBe("skipped");
+    const markdown = readFileSync(doc, "utf8");
+    assertDocumented(
+      new Map([
+        ["top-level", Object.keys(report)],
+        ["rebuild", Object.keys(report.rebuild ?? {})],
+        ["verdict", Object.keys(report.verdict)],
+      ]),
+      markdown,
+    );
+    const statusRow = markdown
+      .split(/\r?\n/)
+      .find((line) => line.startsWith('| `status` | `"ok"`'));
+    expect(statusRow, "the rebuild status row").toContain('`"skipped"`');
+  });
+
   it("ignores other columns, later tables, prose, examples and unrelated headings", () => {
     const markdown = [
       "### `source`",

@@ -97,6 +97,160 @@ describe("provenanceRules", () => {
     expect(same).toEqual([]);
   });
 
+  describe("with --workflow and --ref (#241)", () => {
+    const ids = (findings: ReturnType<typeof provenanceRules>) =>
+      findings.map((finding) => `${finding.severity}:${finding.id}`);
+
+    it("says nothing when the certified workflow and ref are the expected ones", async () => {
+      const findings = provenanceRules(
+        await fixtureContext("clean", "clean", {
+          expectations: { workflow: ".github/workflows/release.yml", ref: "refs/tags/v*" },
+        }),
+      );
+      expect(findings).toEqual([]);
+    });
+
+    it("treats another workflow as critical and names both paths", async () => {
+      const findings = provenanceRules(
+        await fixtureContext("clean", "clean", {
+          provenance: verifiedProvenance({
+            source: source({ workflowPath: ".github/workflows/sneaky.yml" }),
+          }),
+          expectations: { workflow: ".github/workflows/release.yml" },
+        }),
+      );
+      expect(ids(findings)).toEqual(["critical:provenance-workflow-unexpected"]);
+      expect(findings[0]?.title).toBe(
+        "built by .github/workflows/sneaky.yml, not the workflow you expected",
+      );
+      expect(findings[0]?.detail).toContain("You expected .github/workflows/release.yml.");
+      expect(findings[0]?.evidence).toEqual({
+        certified: ".github/workflows/sneaky.yml",
+        expected: ".github/workflows/release.yml",
+      });
+    });
+
+    it("compares the path exactly: another case or another extension is another workflow", async () => {
+      for (const workflowPath of [
+        ".github/workflows/Release.yml",
+        ".github/workflows/release.yaml",
+        ".github/workflows/release.yml.bak",
+      ]) {
+        const findings = provenanceRules(
+          await fixtureContext("clean", "clean", {
+            provenance: verifiedProvenance({ source: source({ workflowPath }) }),
+            expectations: { workflow: ".github/workflows/release.yml" },
+          }),
+        );
+        expect(ids(findings), workflowPath).toEqual(["critical:provenance-workflow-unexpected"]);
+      }
+    });
+
+    it("goes by the certificate, not by what the build job claims", async () => {
+      const base = verifiedProvenance();
+      const findings = provenanceRules(
+        await fixtureContext("clean", "clean", {
+          provenance: verifiedProvenance({
+            source: source({ workflowPath: ".github/workflows/sneaky.yml" }),
+            predicate: {
+              buildType: "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+              repository: FIXTURE_REPOSITORY,
+              workflowPath: ".github/workflows/release.yml",
+              workflowRef: "refs/tags/v1.0.0",
+              sourceUri: `git+${FIXTURE_REPOSITORY}@refs/tags/v1.0.0`,
+              commit: base.source?.commit ?? "",
+              builderId: "https://github.com/actions/runner/github-hosted",
+            },
+          }),
+          expectations: { workflow: ".github/workflows/release.yml" },
+        }),
+      );
+      expect(ids(findings)).toEqual(["critical:provenance-workflow-unexpected"]);
+    });
+
+    it("treats a certificate that names no workflow as another workflow", async () => {
+      const findings = provenanceRules(
+        await fixtureContext("clean", "clean", {
+          provenance: verifiedProvenance({ source: source({ workflowPath: undefined }) }),
+          expectations: { workflow: ".github/workflows/release.yml" },
+        }),
+      );
+      expect(ids(findings)).toEqual(["critical:provenance-workflow-unexpected"]);
+      expect(findings[0]?.title).toContain("a workflow the certificate does not name");
+    });
+
+    it("treats a ref that does not match as high and names both", async () => {
+      const findings = provenanceRules(
+        await fixtureContext("clean", "clean", {
+          provenance: verifiedProvenance({ source: source({ ref: "refs/heads/sneaky" }) }),
+          expectations: { ref: "refs/tags/v*" },
+        }),
+      );
+      expect(ids(findings)).toEqual(["high:provenance-ref-unexpected"]);
+      expect(findings[0]?.title).toBe("built from ref refs/heads/sneaky, not the ref you expected");
+      expect(findings[0]?.detail).toContain("You expected a ref matching refs/tags/v*.");
+      expect(findings[0]?.evidence).toEqual({
+        certified: "refs/heads/sneaky",
+        expected: "refs/tags/v*",
+      });
+    });
+
+    it("reports both when both are off", async () => {
+      const findings = provenanceRules(
+        await fixtureContext("clean", "clean", {
+          provenance: verifiedProvenance({
+            source: source({ workflowPath: ".github/workflows/sneaky.yml", ref: "refs/heads/x" }),
+          }),
+          expectations: { workflow: ".github/workflows/release.yml", ref: "refs/heads/main" },
+        }),
+      );
+      expect(ids(findings).sort()).toEqual([
+        "critical:provenance-workflow-unexpected",
+        "high:provenance-ref-unexpected",
+      ]);
+    });
+
+    it.each(["missing", "invalid", "unsupported"] as const)(
+      "notes that neither could be checked when provenance is %s, and never passes them",
+      async (status) => {
+        const findings = provenanceRules(
+          await fixtureContext("clean", null, {
+            provenance: verifiedProvenance({
+              status,
+              problems: ["a reason"],
+              // Even a source that agrees must not count when the provenance did not verify.
+              source: status === "invalid" ? verifiedProvenance().source : undefined,
+            }),
+            expectations: { workflow: ".github/workflows/release.yml", ref: "refs/tags/v*" },
+          }),
+        );
+        const notes = findings.filter((finding) => finding.id === "provenance-note");
+        expect(notes.map((note) => `${note.severity}:${note.title}`)).toEqual([
+          `info:--workflow .github/workflows/release.yml could not be checked: provenance is ${status}`,
+          `info:--ref refs/tags/v* could not be checked: provenance is ${status}`,
+        ]);
+        expect(ids(findings)).not.toContain("critical:provenance-workflow-unexpected");
+        expect(ids(findings)).not.toContain("high:provenance-ref-unexpected");
+      },
+    );
+
+    it("changes nothing for anyone who gives neither option", async () => {
+      for (const provenance of [
+        verifiedProvenance({ source: source({ workflowPath: ".github/workflows/sneaky.yml" }) }),
+        verifiedProvenance({ status: "missing", problems: ["none"], source: undefined }),
+      ]) {
+        const findings = provenanceRules(await fixtureContext("clean", null, { provenance }));
+        expect(findings.map((finding) => finding.id)).not.toContain(
+          "provenance-workflow-unexpected",
+        );
+        expect(findings.map((finding) => finding.id)).not.toContain("provenance-ref-unexpected");
+        expect(findings.filter((finding) => /could not be checked/.test(finding.title))).toEqual(
+          [],
+        );
+      }
+    });
+  });
+
   it("flags pull-request style triggers and non-branch/tag refs as high", async () => {
     const trigger = provenanceRules(
       await fixtureContext("clean", "clean", {

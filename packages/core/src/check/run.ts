@@ -18,6 +18,7 @@ import {
 } from "../rebuild/run.js";
 import { type SourceRef, sourceFromProvenance, validateSource } from "../rebuild/source.js";
 import { parseSpec } from "../registry/spec.js";
+import { parseExpectedRef, parseExpectedWorkflow } from "../rules/expectations.js";
 import { normalizeGithubRepository } from "../rules/repository.js";
 import { buildVerdict, type Verdict } from "../verdict/verdict.js";
 
@@ -42,6 +43,16 @@ export interface CheckOptions {
   /** Expected repository; also the rebuild source together with `commit` when provenance is missing. */
   repository?: string | undefined;
   commit?: string | undefined;
+  /**
+   * Workflow file the release must have been built by, e.g. `.github/workflows/release.yml`.
+   * Compared with the certificate; another workflow is a critical finding.
+   */
+  workflow?: string | undefined;
+  /**
+   * Ref the release must have been built from, or a pattern for it, e.g. `refs/heads/main` or
+   * `refs/tags/v*`. Compared with the certificate; another ref is a high finding.
+   */
+  ref?: string | undefined;
   image?: string | undefined;
   nodeMajor?: number | undefined;
   buildCommand?: string | undefined;
@@ -59,6 +70,12 @@ export interface CheckOptions {
   rekor?: boolean | undefined;
   tufCachePath?: string | undefined;
   keepVolume?: boolean | undefined;
+  /**
+   * False skips the rebuild and the comparison (`--no-rebuild`): provenance and the rules that
+   * need no rebuild are still checked, Docker is never started, and the verdict is always
+   * could-not-verify. Defaults to true.
+   */
+  rebuild?: boolean | undefined;
   toolVersion?: string | undefined;
   timeouts?: Partial<StageTimeouts> | undefined;
   memory?: string | undefined;
@@ -87,7 +104,8 @@ const defaultDeps: CheckDeps = {
 };
 
 export interface RebuildReport {
-  status: "ok" | "failed";
+  /** "skipped" when the caller asked for no rebuild; then there are no stages and no plan. */
+  status: "ok" | "failed" | "skipped";
   failure?: string | undefined;
   image?: string | undefined;
   imageDigest?: string | undefined;
@@ -304,6 +322,9 @@ function localProvenance(): ProvenanceResult {
  * The whole check: fetch, verify provenance, rebuild from the source, diff, decide.
  * Throws ToolError only for environment problems (registry unreachable, bad options,
  * Docker missing); everything about the package itself ends up in the verdict.
+ *
+ * With `rebuild: false` the rebuild and the diff are left out and nothing touches Docker.
+ * Nothing was compared then, so that run can never end as a match.
  */
 export async function runCheck(
   options: CheckOptions,
@@ -319,6 +340,9 @@ export async function runCheck(
       `--repo must be a GitHub repository such as https://github.com/owner/repo or owner/repo, got "${options.repository}"`,
     );
   }
+  // Usage errors: a value that could never equal a certified path or ref.
+  const expectedWorkflow = parseExpectedWorkflow(options.workflow);
+  const expectedRef = parseExpectedRef(options.ref);
   const started = Date.now();
   const log = options.log ?? (() => {});
   const registryOptions = {
@@ -410,7 +434,10 @@ export async function runCheck(
   let rebuilt: TarballContents | undefined;
   let diff: DiffResult | undefined;
   let rebuildDurationMs = 0;
-  if (source) {
+  const skipRebuild = options.rebuild === false;
+  if (skipRebuild) {
+    log("not rebuilding: --no-rebuild");
+  } else if (source) {
     log(`rebuilding from ${source.repository}@${source.commit.slice(0, 7)}`);
     const rebuildStarted = Date.now();
     rebuild = await deps.rebuildPackage(
@@ -459,9 +486,12 @@ export async function runCheck(
     release,
     rebuilt,
     diff,
+    rebuildSkipped: skipRebuild,
     expectations: {
       repository: options.repository ?? policyRepository,
       ...(policyRepository !== undefined ? { repositoryFrom: "policy" as const } : {}),
+      workflow: expectedWorkflow,
+      ref: expectedRef,
     },
     policy: rebuild?.plan
       ? {
@@ -509,7 +539,11 @@ export async function runCheck(
     },
     provenance,
     source,
-    rebuild: rebuild ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume) : undefined,
+    rebuild: skipRebuild
+      ? { status: "skipped", stages: [], durationMs: 0 }
+      : rebuild
+        ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume)
+        : undefined,
     policy,
     diff: diff ? diffReport(diff) : undefined,
     verdict,

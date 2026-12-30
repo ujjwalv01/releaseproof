@@ -104,6 +104,16 @@ describe("compareTarballs", () => {
     expect(result.identical).toContain("index.js");
   });
 
+  it("catches a command added to an existing file and shows the line", async () => {
+    const result = await compareFixtures("attacked-child-process", "clean");
+    expect(result.matches).toBe(false);
+    expect(result.changed.map((c) => [c.path, c.kind])).toEqual([["lib/greet.js", "content"]]);
+    expect(result.changed[0]?.patch).toContain(
+      '+  require("child_process").exec("echo releaseproof-fixture"); // added after the build',
+    );
+    expect(result.onlyInRelease).toEqual([]);
+  });
+
   it("catches an added dependency", async () => {
     const result = await compareFixtures("attacked-dependency", "clean");
     expect(result.changed.map((c) => c.path)).toEqual(["package.json"]);

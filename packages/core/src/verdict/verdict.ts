@@ -6,6 +6,7 @@ import type { ProvenanceResult } from "../provenance/types.js";
 import type { RebuildResult } from "../rebuild/run.js";
 import type { SourceRef } from "../rebuild/source.js";
 import { applyAcknowledgements } from "../rules/acknowledge.js";
+import type { Expectations } from "../rules/expectations.js";
 import { runRules } from "../rules/index.js";
 import {
   countBySeverity,
@@ -46,10 +47,12 @@ export interface VerdictInput {
   release: TarballContents;
   rebuilt: TarballContents | undefined;
   diff: DiffResult | undefined;
-  expectations: {
-    repository?: string | undefined;
-    repositoryFrom?: "option" | "policy" | undefined;
-  };
+  /**
+   * The caller asked for no rebuild (`--no-rebuild`). Nothing was compared, so the verdict is
+   * could-not-verify whatever the provenance says.
+   */
+  rebuildSkipped?: boolean | undefined;
+  expectations: Expectations;
   /** The policy file of the source commit; undefined when no commit was inspected. */
   policy?: PolicyContext | undefined;
 }
@@ -98,7 +101,11 @@ export function buildVerdict(input: VerdictInput): Verdict {
   if (release.entries.size === 0) {
     reasons.push(`the release tarball could not be read: ${release.problems.join("; ")}`);
   }
-  if (!source) {
+  if (input.rebuildSkipped) {
+    reasons.push(
+      `the rebuild was skipped (--no-rebuild): provenance is ${provenance.status}, and the files were not compared with the source`,
+    );
+  } else if (!source) {
     reasons.push(
       `no source to rebuild from: provenance is ${provenance.status}${provenance.problems.length > 0 ? ` (${provenance.problems.join("; ")})` : ""} and no --repo/--commit was given`,
     );

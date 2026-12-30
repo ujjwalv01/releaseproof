@@ -17,6 +17,7 @@ import {
   rewriteHref,
   SITE_URL,
   slugify,
+  withoutGithubOnly,
 } from "./build.mjs";
 
 describe("slugify", () => {
@@ -116,6 +117,45 @@ describe("imagePath", () => {
   });
 });
 
+describe("withoutGithubOnly", () => {
+  const start = "<!-- github-only:start -->";
+  const end = "<!-- github-only:end -->";
+
+  it("drops every marked part with its markers and keeps the rest as written", () => {
+    const markdown = [
+      "# Title",
+      start,
+      "![badge](https://example.com/b.svg)",
+      end,
+      "",
+      "Text",
+      `  ${start}`,
+      "more",
+      `${end}  `,
+      "End",
+    ].join("\n");
+    expect(withoutGithubOnly(markdown, "README.md")).toBe("# Title\n\nText\nEnd");
+    expect(withoutGithubOnly("No markers.\n", "docs/faq.md")).toBe("No markers.\n");
+  });
+
+  it("only reads a marker that stands alone on its line", () => {
+    const markdown = `Write \`${start}\` before the badges.`;
+    expect(withoutGithubOnly(markdown, "CONTRIBUTING.md")).toBe(markdown);
+  });
+
+  it("refuses markers that do not pair up, naming the line", () => {
+    expect(() => withoutGithubOnly(`a\n${start}\nb`, "README.md")).toThrow(
+      "README.md:2: github-only:start without an end",
+    );
+    expect(() => withoutGithubOnly(`a\n${end}`, "README.md")).toThrow(
+      "README.md:2: github-only:end without a start",
+    );
+    expect(() => withoutGithubOnly(`${start}\n${start}\n${end}`, "README.md")).toThrow(
+      "README.md:2: github-only:start inside a github-only part",
+    );
+  });
+});
+
 describe("checkLinks", () => {
   const pages = new Map([
     ["a.html", '<h1 id="top">A</h1><a href="b.html#here">b</a><img src="images/x.svg">'],
@@ -152,6 +192,19 @@ describe("PAGES", () => {
     const outputs = PAGES.map((page) => page.output);
     expect(new Set(outputs).size).toBe(outputs.length);
   });
+
+  it("has every page the npm package's README links to", () => {
+    // That README ships inside the package and is frozen with each version, so a page it
+    // names must not be renamed away without a look at packages/cli/README.md.
+    const readme = readFileSync(path.join(ROOT, "packages/cli/README.md"), "utf8");
+    const linked = [...readme.matchAll(/\]\(([^)\s]+)\)/g)]
+      .map((match) => match[1])
+      .filter((url) => url.startsWith(SITE_URL))
+      .map((url) => url.slice(SITE_URL.length).split("#")[0] || "index.html");
+    expect(linked.length).toBeGreaterThan(3);
+    const outputs = PAGES.map((page) => page.output);
+    expect(linked.filter((output) => !outputs.includes(output))).toEqual([]);
+  });
 });
 
 describe("build", () => {
@@ -167,8 +220,21 @@ describe("build", () => {
   const page = (file) => readFileSync(path.join(outDir, file), "utf8");
 
   it("copies images the Markdown shows from the repository, such as the README demo", () => {
-    expect(page("index.html")).toContain('src="docs/demo.gif"');
-    expect(existsSync(path.join(outDir, "docs/demo.gif"))).toBe(true);
+    for (const image of ["docs/demo.gif", "docs/images/hero.svg"]) {
+      expect(page("index.html")).toContain(`src="${image}"`);
+      expect(existsSync(path.join(outDir, image)), image).toBe(true);
+    }
+  });
+
+  it("leaves the README's GitHub-only parts, its badges and buttons, out of the home page", () => {
+    const readme = readFileSync(path.join(ROOT, "README.md"), "utf8");
+    const home = page("index.html");
+    for (const githubOnly of ["https://img.shields.io/npm/v/releaseproof", 'alt="Get started"']) {
+      expect(readme).toContain(githubOnly);
+      expect(home).not.toContain(githubOnly);
+    }
+    expect(home).not.toContain("github-only");
+    expect(home).toContain('<h1 id="releaseproof">releaseproof</h1>');
   });
 
   it("writes every page, the stylesheet and the images", () => {
@@ -262,11 +328,12 @@ describe("build", () => {
     }
   });
 
-  it("puts the diagram and the terminal picture into the home page only", () => {
+  it("puts the diagram into the home page only, under the heading it explains", () => {
     const home = page("index.html");
+    expect(home).toContain("images/how-it-works.svg");
     expect(home.indexOf('id="what-releaseproof-does"')).toBeLessThan(home.indexOf("how-it-works"));
-    expect(home.indexOf('id="usage"')).toBeLessThan(home.indexOf("images/terminal.svg"));
-    expect(page("faq.html")).not.toContain("images/terminal.svg");
+    expect(home.indexOf("how-it-works")).toBeLessThan(home.indexOf('id="get-started"'));
+    expect(page("faq.html")).not.toContain("how-it-works");
   });
 
   it("links the sponsor page, the version and the rule count from every page", () => {

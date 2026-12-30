@@ -102,6 +102,10 @@ export function dockerRunArgs(spec: ContainerSpec): string[] {
   ];
 }
 
+/** Added to every "Docker is not usable" error: the part of the check that needs no Docker. */
+export const WITHOUT_DOCKER =
+  'Without Docker, --no-rebuild (rebuild: "false" in the Action) still verifies provenance and runs the rules that need no rebuild.';
+
 export interface ExecaDockerOptions {
   /** Path to the docker CLI. Defaults to "docker" on PATH. */
   binary?: string | undefined;
@@ -142,7 +146,7 @@ export function createDockerClient(options: ExecaDockerOptions = {}): DockerClie
           advice =
             "Docker is installed but not running: start Docker Desktop (or the docker service) and try again";
         }
-        throw new ToolError(`${advice}: ${detail}`, { cause: error });
+        throw new ToolError(`${advice}: ${detail}\n${WITHOUT_DOCKER}`, { cause: error });
       }
     },
     async pull(image) {

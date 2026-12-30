@@ -89,6 +89,9 @@ function rebuildLines(report: CheckReport): string {
   if (!rebuild) {
     return row("Rebuild", source ? "not run" : "not run (no source)");
   }
+  if (rebuild.status === "skipped") {
+    return row("Rebuild", "not run (--no-rebuild)");
+  }
   const digestLine = rebuild.imageDigest
     ? cont(
         `image digest ${rebuild.imageDigest.replace(/(sha256:[a-f0-9]{16})[a-f0-9]{48}$/i, "$1…")}`,
