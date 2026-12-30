@@ -1,17 +1,106 @@
+<div align="center">
+
+<!-- github-only:start -->
+<img src="website/images/favicon.svg" alt="" width="84" height="84">
+<!-- github-only:end -->
+
 # releaseproof
 
 **Verify every npm release matches its source before you approve it.**
 
-![A real run of npx releaseproof check sigstore@5.0.0: provenance verified, rebuilt in Docker, 9 files identical, verdict MATCHES SOURCE, exit code 0](./docs/demo.gif)
+releaseproof rebuilds a release from the commit that its provenance names<br>
+and compares the result with the package on the registry, file by file.
 
-Documentation website: [ujjwalv01.github.io/releaseproof](https://ujjwalv01.github.io/releaseproof/)
-· [Sponsor the project](https://github.com/sponsors/ujjwalv01)
+<!-- github-only:start -->
+[![npm version](https://img.shields.io/npm/v/releaseproof?style=flat-square&label=npm&color=6f3d17)](https://www.npmjs.com/package/releaseproof)
+[![CI status](https://img.shields.io/github/actions/workflow/status/ujjwalv01/releaseproof/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/ujjwalv01/releaseproof/actions/workflows/ci.yml)
+[![Node.js version](https://img.shields.io/node/v/releaseproof?style=flat-square&label=node)](https://nodejs.org/)
+[![MIT license](https://img.shields.io/badge/license-MIT-6c5847?style=flat-square)](./LICENSE)
+
+<a href="#get-started"><img alt="Get started" src="https://img.shields.io/badge/Get%20started-6f3d17?style=for-the-badge" height="40"></a>
+<a href="https://ujjwalv01.github.io/releaseproof/"><img alt="Documentation" src="https://img.shields.io/badge/Documentation-6c5847?style=for-the-badge" height="40"></a>
+<a href="https://github.com/sponsors/ujjwalv01"><img alt="Sponsor the project" src="https://img.shields.io/badge/Sponsor-8a3b12?style=for-the-badge&logo=githubsponsors&logoColor=white" height="40"></a>
+<!-- github-only:end -->
+
+![The report of a real check of sigstore@5.0.0: provenance VERIFIED, rebuild OK in 28 seconds, 9 files identical, no findings, verdict MATCHES SOURCE, exit code 0](./docs/images/hero.svg)
+
+<sub>A real check of `sigstore@5.0.0`, run by this repository's CI. The picture shows the report it printed, word for word.</sub>
+
+</div>
 
 > Early release (0.x). The verdicts are deterministic and fail closed, but expect rough
 > edges; please [report](https://github.com/ujjwalv01/releaseproof/issues) packages it
 > cannot rebuild.
 
-## The problem
+## What releaseproof does
+
+You name a package and a version. releaseproof then:
+
+1. **Fetches** the release and its attestations from the registry.
+2. **Verifies** the provenance against the Sigstore trust root. The commit it trusts is the
+   one the certificate names, not the one the build claims.
+3. **Rebuilds** the package from that commit in a clean Docker container. The build step has
+   no network.
+4. **Compares** the release with the rebuild, file by file.
+5. **Decides** with graded rules that look for what attackers add: install scripts, new
+   dependencies, unexpected files (such as `.vscode/` or `.claude/`), binaries, and
+   provenance that points to the wrong repository or workflow.
+
+The answer is one of three verdicts, with an exit code that a script can read. No LLM, no
+API key, no server. Same input, same answer, every time.
+
+## Get started
+
+You need Node.js 22.12 or newer and Docker. There is nothing to install:
+
+```sh
+npx releaseproof check sigstore@5.0.0
+```
+
+Put your own package and version in place of `sigstore@5.0.0`. The first run pulls a Docker
+image, so it can take a few minutes.
+
+![A real run of npx releaseproof check sigstore@5.0.0: provenance verified, rebuilt in Docker, 9 files identical, verdict MATCHES SOURCE, exit code 0](./docs/demo.gif)
+
+To check every release of your own package, add the [GitHub Action](#github-action) to your
+release workflow. If a first run does not end the way you expect, the [FAQ](./docs/faq.md)
+and the [troubleshooting page](./docs/troubleshooting.md) cover the usual reasons.
+
+## Examples
+
+Every check ends in one of three verdicts. The first and the third example are real checks.
+The second uses a test package from this repository's [fixtures](./fixtures/README.md).
+
+### A staged release, checked before approval
+
+![releaseproof@0.2.1, checked on 2026-11-04 while it was still staged on npm: source certified through the Rekor transparency log, 4 of 4 files identical, verdict MATCHES SOURCE, exit code 0](./docs/images/example-staged.svg)
+
+`releaseproof@0.2.1` was checked while it waited for approval on npm. The registry shows no
+provenance for a staged version, so releaseproof looked the tarball up in the Rekor
+transparency log, verified the entry and rebuilt from the commit it certifies. All 4 files
+matched. [How to check a staged version](./docs/faq.md#how-do-i-check-a-staged-version---stage-token-requirements)
+
+### An install script that the source does not have
+
+![The findings for a test package whose release has an added postinstall script: critical install-script-added and high file-added, verdict DIFFERS FROM SOURCE, exit code 1](./docs/images/example-differs.svg)
+
+The release of this test package runs `node lib/setup.js` on every install. The commit it
+was built from has no such script. The verdict is DIFFERS FROM SOURCE, and the report names
+each finding and the files behind it. [Every rule and its severity](./docs/rules.md)
+
+### A release without provenance
+
+![commander@15.0.0, checked on 2026-10-18: no provenance was published with it, finding provenance-missing, no rebuild, verdict COULD NOT VERIFY, exit code 2](./docs/images/example-could-not-verify.svg)
+
+`commander@15.0.0` was published without provenance, so nothing certifies which commit it
+was built from. releaseproof does not guess: the verdict is COULD NOT VERIFY, and that is
+never "safe". You can still name the source yourself with `--repo` and `--commit`.
+[What naming the source changes](./docs/faq.md#why-do-i-get-could-not-verify-for-a-package-without-provenance-and-what-do---repo-and---commit-change)
+
+More real checks, with their build times, are on the
+[results page](./docs/real-world-results.md).
+
+## Why it exists
 
 In 2026, attackers started publishing malware through package maintainers' own
 release pipelines. In the TanStack incident (May 2026), a stolen publish token
@@ -25,29 +114,10 @@ releases, not publish them. That puts every serious maintainer in front of an
 **Approve** button, but npm shows no diff and no scan there. The maintainer has
 to decide, on their own, whether the tarball is really theirs.
 
-## What releaseproof does
-
-1. **Watches** for a new release (staged or published) of your package.
-2. **Rebuilds** the package from the tagged git commit in a clean container.
-3. **Compares** the release with the rebuild, file by file.
-4. **Checks** the things attackers add: new install scripts, new dependencies,
-   unexpected files (such as `.vscode/` or `.claude/`), binaries, and
-   provenance pointing to the wrong repository or workflow.
-5. **Reports** a clear verdict before you click Approve:
-   - ✅ Matches your source
-   - 🚨 Differs from your source, with exactly what changed
-
-No LLM, no API key, no server. Same input, same answer, every time.
-
 ## Usage
 
-Needs Node 22.12+ and Docker. No install step:
-
-```sh
-npx releaseproof check sigstore@5.0.0
-```
-
-From a checkout, after `pnpm install && pnpm build`, the same command is
+The command is `npx releaseproof check <package>@<version>`. From a checkout, after
+`pnpm install && pnpm build`, the same command is
 `node packages/cli/dist/index.js check sigstore@5.0.0`.
 
 What happens: the tarball and its attestations are fetched, the provenance is verified
@@ -56,10 +126,14 @@ hardened Docker container (clone and install with network, build without), the t
 tarballs are compared file by file, and the rules decide.
 
 ```text
+releaseproof check sigstore@5.0.0
+
 Package      sigstore@5.0.0 (registry.npmjs.org), 9 files, sha512 849a897e81bf…
 Provenance   VERIFIED  sigstore/sigstore-js@7d2900e on refs/heads/main
              workflow .github/workflows/release.yml, trigger push, github-hosted runner
-Rebuild      OK (2m 14s)  node:22-bookworm, npm 10.9.9, build: root "build" script
+             log https://search.sigstore.dev/?logIndex=1697019812, integrated 2026-06-01T21:02:50.000Z
+Rebuild      OK (28s)  node:22-bookworm, npm 10.9.9, build: "build" script of packages/client (run from the root)
+             image digest node@sha256:9e8b1147e80ab337…
 Files        9 identical, 0 changed, 0 only in release, 0 only in rebuild
 
 Findings     none
