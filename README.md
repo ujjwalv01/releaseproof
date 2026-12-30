@@ -58,7 +58,9 @@ npx releaseproof check sigstore@5.0.0
 ```
 
 Put your own package and version in place of `sigstore@5.0.0`. The first run pulls a Docker
-image, so it can take a few minutes.
+image, so it can take a few minutes. Without Docker, add `--no-rebuild` for
+[a first look](./docs/faq.md#can-i-run-a-check-without-docker---no-rebuild): the provenance
+is verified and the rules that need no rebuild run, but nothing is compared with the source.
 
 ![A real run of npx releaseproof check sigstore@5.0.0: provenance verified, rebuilt in Docker, 9 files identical, verdict MATCHES SOURCE, exit code 0](./docs/demo.gif)
 

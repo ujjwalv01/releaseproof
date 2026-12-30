@@ -66,6 +66,11 @@ Every rule and its severity is in the
   `npx releaseproof check --stage <id> --repo <url> --commit <sha>`
 - **A tarball on disk, before you publish it:**
   `npx releaseproof check --tarball <file> --repo <url> --commit <sha>`
+- **Without Docker, for a first look:**
+  `npx releaseproof check <package>@<version> --no-rebuild` verifies the provenance and runs
+  the rules that need no rebuild. Nothing is compared with the source, so the verdict is
+  always COULD NOT VERIFY. See
+  [what it covers](https://ujjwalv01.github.io/releaseproof/faq.html#can-i-run-a-check-without-docker---no-rebuild).
 - **Every release, in CI:** the
   [GitHub Action](https://github.com/marketplace/actions/releaseproof-check) runs the same
   check and puts the verdict in the job summary.
