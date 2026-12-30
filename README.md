@@ -75,11 +75,11 @@ The second uses a test package from this repository's [fixtures](./fixtures/READ
 
 ### A staged release, checked before approval
 
-![releaseproof@0.2.1, checked on 2026-11-04 while it was still staged on npm: source certified through the Rekor transparency log, 4 of 4 files identical, verdict MATCHES SOURCE, exit code 0](./docs/images/example-staged.svg)
+![releaseproof@0.4.0, checked on 2026-12-30 while it was still staged on npm: source certified through the Rekor transparency log, 5 of 5 files identical, verdict MATCHES SOURCE, exit code 0](./docs/images/example-staged.svg)
 
-`releaseproof@0.2.1` was checked while it waited for approval on npm. The registry shows no
+`releaseproof@0.4.0` was checked while it waited for approval on npm. The registry shows no
 provenance for a staged version, so releaseproof looked the tarball up in the Rekor
-transparency log, verified the entry and rebuilt from the commit it certifies. All 4 files
+transparency log, verified the entry and rebuilt from the commit it certifies. All 5 files
 matched. [How to check a staged version](./docs/faq.md#how-do-i-check-a-staged-version---stage-token-requirements)
 
 ### An install script that the source does not have
