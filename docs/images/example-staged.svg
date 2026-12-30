@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="570" viewBox="0 0 1600 570" role="img" aria-labelledby="title desc">
+<!--
+  Source: docs/real-world-results.md, the row of 2026-11-04 for releaseproof@0.2.1 (staged).
+  Plain SVG with the reader's own fonts; nothing is loaded from anywhere.
+  Edit the text below by hand when the report it shows changes.
+-->
+<title id="title">A staged release checked before approval: MATCHES SOURCE</title>
+<desc id="desc">releaseproof@0.2.1 was checked on 2026-11-04 while it waited for approval on npm, before anyone could install it. Source: ujjwalv01/releaseproof at commit 1af2730, built by the workflow release.yml. Certified through the Rekor transparency log, log index 3691562989. Files: 4 of 4 identical to a clean build, checked in 25 seconds. Verdict: MATCHES SOURCE, no findings, exit code 0.</desc>
+<style>
+/* The stamp lands once, shortly after the picture loads. Without this rule, or for a reader
+   who asked for less motion, the stamp is simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  .stamp { transform-box: fill-box; transform-origin: center; animation: land 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) 0.6s both; }
+  @keyframes land { from { opacity: 0; transform: scale(1.6); } to { opacity: 1; transform: scale(1); } }
+}
+</style>
+<defs>
+<filter id="lift" x="-5%" y="-5%" width="110%" height="115%">
+<feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#2f2219" flood-opacity="0.22"/>
+</filter>
+</defs>
+<rect width="1600" height="570" rx="20" fill="#e3d2b8"/>
+<rect x="34" y="34" width="1532" height="502" rx="5" fill="#f9f2e4" stroke="#a98e6c" stroke-width="2" filter="url(#lift)"/>
+<rect x="46" y="46" width="1508" height="478" rx="2" fill="none" stroke="#d9c7a8" stroke-width="1.5"/>
+<text x="96" y="118" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="3" fill="#6c5847">A STAGED RELEASE, CHECKED BEFORE APPROVAL ON 2026-11-04</text>
+<text x="96" y="188" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="54" font-weight="700" fill="#2f2219">releaseproof@0.2.1, staged</text>
+<text x="96" y="262" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="29" fill="#6c5847">Checked while it waited for approval on npm, before anyone could install it.</text>
+<g class="stamp">
+<g transform="rotate(-5 1284 142)" fill="none" stroke="#2e6f40">
+<rect x="1066" y="76" width="436" height="132" rx="14" stroke-width="6"/>
+<rect x="1077" y="87" width="414" height="110" rx="7" stroke-width="2"/>
+<text x="1284" y="148" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="38" font-weight="700" fill="#2e6f40" stroke="none" textLength="358" lengthAdjust="spacingAndGlyphs">MATCHES SOURCE</text>
+<text x="1284" y="180" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="17" font-weight="700" fill="#2e6f40" stroke="none" textLength="310" lengthAdjust="spacingAndGlyphs">NO FINDINGS · EXIT CODE 0</text>
+</g>
+</g>
+<g transform="translate(0 304)">
+<text x="96" y="38" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="2" fill="#6c5847">SOURCE</text>
+<text x="306" y="39" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="28" fill="#2f2219">ujjwalv01/releaseproof@1af2730, built by the workflow release.yml</text>
+<line x1="96" y1="58" x2="1504" y2="58" stroke="#d9c7a8" stroke-width="1.5"/>
+<text x="96" y="96" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="2" fill="#6c5847">CERTIFIED</text>
+<text x="306" y="97" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="28" fill="#2f2219">through the Rekor transparency log, log index 3691562989</text>
+<line x1="96" y1="116" x2="1504" y2="116" stroke="#d9c7a8" stroke-width="1.5"/>
+<text x="96" y="154" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="2" fill="#6c5847">FILES</text>
+<text x="306" y="155" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="28" fill="#2f2219">4 of 4 identical to a clean build, checked in 25 seconds</text>
+</g>
+</svg>

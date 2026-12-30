@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="790" viewBox="0 0 1600 790" role="img" aria-labelledby="title desc">
+<!--
+  Source: the report printed by the Action self-test job on main on 2026-12-29
+  (GitHub Actions run 52617532366), copied line by line.
+  Plain SVG with the reader's own fonts; nothing is loaded from anywhere.
+  Edit the text below by hand when the report it shows changes.
+-->
+<title id="title">releaseproof check of sigstore@5.0.0: MATCHES SOURCE</title>
+<desc id="desc">The report of a real check, run in CI on 2026-12-29. Package sigstore@5.0.0 from registry.npmjs.org, 9 files. Provenance VERIFIED: sigstore/sigstore-js at commit 7d2900e on refs/heads/main, workflow .github/workflows/release.yml. Rebuild OK in 28 seconds with node:22-bookworm and npm 10.9.9. Files: 9 identical, 0 changed, 0 only in release, 0 only in rebuild. Findings: none. Verdict: MATCHES SOURCE, 9 files identical to a clean build of sigstore/sigstore-js at 7d2900e. Exit code 0.</desc>
+<style>
+/* The stamp lands once, shortly after the picture loads. Without this rule, or for a reader
+   who asked for less motion, the stamp is simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  .stamp { transform-box: fill-box; transform-origin: center; animation: land 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) 0.6s both; }
+  @keyframes land { from { opacity: 0; transform: scale(1.6); } to { opacity: 1; transform: scale(1); } }
+}
+</style>
+<defs>
+<filter id="lift" x="-5%" y="-5%" width="110%" height="115%">
+<feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#2f2219" flood-opacity="0.22"/>
+</filter>
+</defs>
+<rect width="1600" height="790" rx="20" fill="#e3d2b8"/>
+<rect x="34" y="34" width="1532" height="722" rx="5" fill="#f9f2e4" stroke="#a98e6c" stroke-width="2" filter="url(#lift)"/>
+<rect x="46" y="46" width="1508" height="698" rx="2" fill="none" stroke="#d9c7a8" stroke-width="1.5"/>
+<text x="96" y="118" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="3" fill="#6c5847">A REAL CHECK, RUN IN CI ON 2026-12-29</text>
+<text x="96" y="188" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="66" font-weight="700" fill="#2f2219">sigstore@5.0.0</text>
+<text x="96" y="262" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="29" fill="#6c5847">All 9 files are identical to a clean build of the commit that its provenance names.</text>
+<g class="stamp">
+<g transform="rotate(-5 1284 142)" fill="none" stroke="#2e6f40">
+<rect x="1066" y="76" width="436" height="132" rx="14" stroke-width="6"/>
+<rect x="1077" y="87" width="414" height="110" rx="7" stroke-width="2"/>
+<text x="1284" y="148" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="38" font-weight="700" fill="#2e6f40" stroke="none" textLength="358" lengthAdjust="spacingAndGlyphs">MATCHES SOURCE</text>
+<text x="1284" y="180" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="17" font-weight="700" fill="#2e6f40" stroke="none" textLength="310" lengthAdjust="spacingAndGlyphs">NO FINDINGS · EXIT CODE 0</text>
+</g>
+</g>
+<g transform="translate(0 304)">
+<rect x="96" y="0" width="1408" height="394" rx="10" fill="#2b1e16"/>
+<g font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19">
+<text y="49" fill="#eadfcd" font-weight="700"><tspan x="136" fill="#eadfcd">releaseproof check sigstore@5.0.0</tspan></text>
+<text y="93" fill="#eadfcd"><tspan x="136" fill="#b5a188">Package</tspan><tspan x="284.2">sigstore@5.0.0 (registry.npmjs.org), 9 files, sha512 849a897e81bf…</tspan></text>
+<text y="122" fill="#eadfcd"><tspan x="136" fill="#b5a188">Provenance</tspan><tspan x="284.2">VERIFIED <tspan dx="11.4">sigstore/sigstore-js@7d2900e on refs/heads/main</tspan></tspan></text>
+<text y="151" fill="#eadfcd"><tspan x="136" fill="#b5a188"></tspan><tspan x="284.2">workflow .github/workflows/release.yml, trigger push, github-hosted runner</tspan></text>
+<text y="180" fill="#eadfcd"><tspan x="136" fill="#b5a188"></tspan><tspan x="284.2">log https://search.sigstore.dev/?logIndex=1697019812, integrated 2026-06-01T21:02:50.000Z</tspan></text>
+<text y="209" fill="#eadfcd"><tspan x="136" fill="#b5a188">Rebuild</tspan><tspan x="284.2">OK (28s) <tspan dx="11.4">node:22-bookworm, npm 10.9.9, build: &quot;build&quot; script of packages/client (run from the root)</tspan></tspan></text>
+<text y="238" fill="#eadfcd"><tspan x="136" fill="#b5a188"></tspan><tspan x="284.2">image digest node@sha256:9e8b1147e80ab337…</tspan></text>
+<text y="267" fill="#eadfcd"><tspan x="136" fill="#b5a188">Files</tspan><tspan x="284.2">9 identical, 0 changed, 0 only in release, 0 only in rebuild</tspan></text>
+<text y="310" fill="#eadfcd"><tspan x="136" fill="#b5a188">Findings</tspan><tspan x="284.2">none</tspan></text>
+<text y="354" fill="#eadfcd" font-weight="700"><tspan x="136" fill="#bcdc8c">Verdict: MATCHES SOURCE: 9 files identical to a clean build of sigstore/sigstore-js@7d2900e</tspan></text>
+</g>
+</g>
+</svg>

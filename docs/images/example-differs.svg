@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="747" viewBox="0 0 1600 747" role="img" aria-labelledby="title desc">
+<!--
+  Source: the text report of a check whose release is fixtures/attacked-postinstall and whose
+  rebuild is fixtures/clean. The long description line is wrapped; nothing else is changed.
+  Plain SVG with the reader's own fonts; nothing is loaded from anywhere.
+  Edit the text below by hand when the report it shows changes.
+-->
+<title id="title">A release with an added install script: DIFFERS FROM SOURCE</title>
+<desc id="desc">The findings releaseproof reports for a test package whose release has a postinstall script that its source does not have. Findings: 2 (1 critical, 1 high). CRITICAL install-script-added: install script added: &quot;postinstall&quot;. The release runs &quot;node lib/setup.js&quot; on install; the source at this commit has no &quot;postinstall&quot; script. This is how malicious releases execute code on every install. File: package.json. HIGH file-added: 1 file not produced by the source. These files are in the release but a clean build of the source does not produce them. File: lib/setup.js. Verdict: DIFFERS FROM SOURCE, exit code 1.</desc>
+<style>
+/* The stamp lands once, shortly after the picture loads. Without this rule, or for a reader
+   who asked for less motion, the stamp is simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  .stamp { transform-box: fill-box; transform-origin: center; animation: land 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) 0.6s both; }
+  @keyframes land { from { opacity: 0; transform: scale(1.6); } to { opacity: 1; transform: scale(1); } }
+}
+</style>
+<defs>
+<filter id="lift" x="-5%" y="-5%" width="110%" height="115%">
+<feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#2f2219" flood-opacity="0.22"/>
+</filter>
+</defs>
+<rect width="1600" height="747" rx="20" fill="#e3d2b8"/>
+<rect x="34" y="34" width="1532" height="679" rx="5" fill="#f9f2e4" stroke="#a98e6c" stroke-width="2" filter="url(#lift)"/>
+<rect x="46" y="46" width="1508" height="655" rx="2" fill="none" stroke="#d9c7a8" stroke-width="1.5"/>
+<text x="96" y="118" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="3" fill="#6c5847">A TEST PACKAGE FROM THIS REPOSITORY'S FIXTURES</text>
+<text x="96" y="188" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="54" font-weight="700" fill="#2f2219">An added install script</text>
+<text x="96" y="262" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="29" fill="#6c5847">The release runs a script on every install. Its source has no such script.</text>
+<g class="stamp">
+<g transform="rotate(-5 1220 142)" fill="none" stroke="#a8291c">
+<rect x="938" y="76" width="564" height="132" rx="14" stroke-width="6"/>
+<rect x="949" y="87" width="542" height="110" rx="7" stroke-width="2"/>
+<text x="1220" y="148" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="38" font-weight="700" fill="#a8291c" stroke="none" textLength="486" lengthAdjust="spacingAndGlyphs">DIFFERS FROM SOURCE</text>
+<text x="1220" y="180" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="17" font-weight="700" fill="#a8291c" stroke="none" textLength="298" lengthAdjust="spacingAndGlyphs">2 FINDINGS · EXIT CODE 1</text>
+</g>
+</g>
+<g transform="translate(0 304)">
+<rect x="96" y="0" width="1408" height="351" rx="10" fill="#2b1e16"/>
+<g font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19">
+<text y="49" fill="#eadfcd"><tspan x="136" fill="#b5a188">Findings</tspan><tspan x="284.2">2 (1 critical, 1 high)</tspan></text>
+<text y="78" fill="#eadfcd" font-weight="700"><tspan x="158.8" fill="#f0b9a8">CRITICAL <tspan dx="11.4">install-script-added</tspan></tspan></text>
+<text y="107" fill="#eadfcd"><tspan x="272.8" fill="#eadfcd">install script added: &quot;postinstall&quot;</tspan></text>
+<text y="136" fill="#eadfcd"><tspan x="272.8" fill="#eadfcd">The release runs &quot;node lib/setup.js&quot; on install; the source at this commit has no</tspan></text>
+<text y="165" fill="#eadfcd"><tspan x="272.8" fill="#eadfcd">&quot;postinstall&quot; script. This is how malicious releases execute code on every install.</tspan></text>
+<text y="194" fill="#eadfcd"><tspan x="295.6" fill="#eadfcd">package.json</tspan></text>
+<text y="223" fill="#eadfcd" font-weight="700"><tspan x="158.8" fill="#f0b9a8">HIGH <tspan dx="57">file-added</tspan></tspan></text>
+<text y="252" fill="#eadfcd"><tspan x="272.8" fill="#eadfcd">1 file not produced by the source</tspan></text>
+<text y="281" fill="#eadfcd"><tspan x="272.8" fill="#eadfcd">These files are in the release but a clean build of the source does not produce them.</tspan></text>
+<text y="310" fill="#eadfcd"><tspan x="295.6" fill="#eadfcd">lib/setup.js</tspan></text>
+</g>
+</g>
+</svg>
