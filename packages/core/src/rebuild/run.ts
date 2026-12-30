@@ -71,6 +71,8 @@ export const DEFAULT_TIMEOUTS: StageTimeouts = {
 export interface RebuildOptions {
   docker?: DockerClient | undefined;
   overrides?: PlanOverrides | undefined;
+  /** False to leave the commit's releaseproof.json unused. Defaults to true. */
+  usePolicy?: boolean | undefined;
   timeouts?: Partial<StageTimeouts> | undefined;
   memory?: string | undefined;
   pidsLimit?: number | undefined;
@@ -236,13 +238,25 @@ export async function rebuildPackage(
     }
     result.inspection = inspection;
 
-    const planned = planBuild({ inspection, target, overrides: options.overrides });
+    const planned = planBuild({
+      inspection,
+      target,
+      overrides: options.overrides,
+      usePolicy: options.usePolicy,
+    });
     if (!planned.ok) {
       return fail(planned.reason);
     }
     const plan = planned.plan;
     result.plan = plan;
     result.image = plan.image;
+    if (plan.policy) {
+      log(
+        plan.policy.applied
+          ? `policy: ${plan.policy.file} from the source commit`
+          : `policy: ${plan.policy.file} found in the source commit, not used`,
+      );
+    }
     for (const warning of plan.warnings) {
       log(`warning: ${warning}`);
     }

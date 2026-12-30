@@ -24,6 +24,8 @@ export interface CheckCommandOptions {
   token?: string | undefined;
   repo?: string | undefined;
   commit?: string | undefined;
+  workflow?: string | undefined;
+  ref?: string | undefined;
   image?: string | undefined;
   node?: string | undefined;
   buildCommand?: string | undefined;
@@ -31,7 +33,11 @@ export interface CheckCommandOptions {
   offline?: boolean | undefined;
   /** False with --no-rekor. */
   rekor?: boolean | undefined;
+  /** False with --no-policy. */
+  policy?: boolean | undefined;
   keepVolume?: boolean | undefined;
+  /** False with --no-rebuild. */
+  rebuild?: boolean | undefined;
   json?: boolean | undefined;
   format?: string | undefined;
   report?: string | undefined;
@@ -89,6 +95,28 @@ function parsePatchLines(value: string | undefined): number | undefined {
     );
   }
   return count;
+}
+
+/**
+ * With --no-rebuild, an option that only configures the rebuild can do nothing. That is a
+ * mistake in the command line, not something to ignore silently.
+ */
+function rejectRebuildOptions(options: CheckCommandOptions): void {
+  if (options.rebuild !== false) {
+    return;
+  }
+  const given = [
+    options.image !== undefined ? "--image" : "",
+    options.node !== undefined ? "--node" : "",
+    options.buildCommand !== undefined ? "--build-command" : "",
+    options.memory !== undefined ? "--memory" : "",
+    options.keepVolume ? "--keep-volume" : "",
+  ].filter((flag) => flag !== "");
+  if (given.length > 0) {
+    throw new ToolError(
+      `--no-rebuild cannot be combined with ${given.join(", ")}: ${given.length === 1 ? "that option only configures" : "those options only configure"} the rebuild`,
+    );
+  }
 }
 
 /**
@@ -192,6 +220,7 @@ export async function runCheckCommand(
   }
   let vsaPath: string | undefined;
   try {
+    rejectRebuildOptions(options);
     const maxPatchLines = parsePatchLines(options.patchLines);
     const format = resolveFormat(options);
     const tarballPath = validateTarballOption(options);
@@ -206,13 +235,17 @@ export async function runCheckCommand(
       token: options.token,
       repository: options.repo,
       commit: options.commit,
+      workflow: options.workflow,
+      ref: options.ref,
       image: options.image === undefined ? undefined : validateImageReference(options.image),
       nodeMajor: parseNodeMajorOption(options.node),
       buildCommand: options.buildCommand,
       memory: parseMemoryLimit(options.memory),
       offline: options.offline,
       rekor: options.rekor,
+      policy: options.policy,
       keepVolume: options.keepVolume,
+      rebuild: options.rebuild,
       log: options.quiet ? undefined : (line) => io.stderr(`… ${line}\n`),
     });
     const jsonReport =

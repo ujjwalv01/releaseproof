@@ -1,5 +1,6 @@
 import type { FileChange, PathEntry } from "../diff/compare.js";
 import type { TarballContents, TarEntry } from "../diff/tarball.js";
+import { type AddedCodeResult, MAX_ADDED_LINES_SCANNED, scanAddedCode } from "./added-code.js";
 import { analyzeCode, isCodeFile } from "./code.js";
 import type { Finding, RuleContext } from "./types.js";
 
@@ -43,6 +44,9 @@ const UNEXPECTED_PATHS: Array<{ pattern: RegExp; why: string }> = [
     why: "private keys and credential files must never ship in a package",
   },
 ];
+
+/** Risky lines listed per file in a `suspicious-code-added` finding; the rest are counted. */
+const MAX_SUSPICIOUS_LINES_SHOWN = 20;
 
 const NATIVE_PATTERNS = /(^|\/)binding\.gyp$|\.(node|so|dll|dylib|exe|a|lib)$/i;
 const ASSET_EXTENSIONS = new Set([
@@ -240,7 +244,42 @@ export function fileRules(context: RuleContext): Finding[] {
       paths: typeChanges.map((change) => change.path),
     });
   }
-  const contentChanges = changed.filter((change) => change.kind === "content");
+  const unsortedContentChanges = changed.filter((change) => change.kind === "content");
+  // Lines added to a file the source also has: a small, dangerous diff is easy to miss among
+  // many changed files, so the risky lines get a finding of their own, one per file.
+  const suspicious = new Map<string, AddedCodeResult>();
+  for (const change of unsortedContentChanges) {
+    const released = release.entries.get(change.path)?.content;
+    const rebuilt = context.rebuild?.entries.get(change.path)?.content;
+    if (!released || !rebuilt || !change.release.text || !change.rebuild.text) {
+      continue;
+    }
+    const result = scanAddedCode(change.patch, released.toString("utf8"), rebuilt.toString("utf8"));
+    if (result.matches.length > 0) {
+      suspicious.set(change.path, result);
+    }
+  }
+  // Files with such lines first, so their patches are the first ones a reviewer reads.
+  const contentChanges = [
+    ...unsortedContentChanges.filter((change) => suspicious.has(change.path)),
+    ...unsortedContentChanges.filter((change) => !suspicious.has(change.path)),
+  ];
+  for (const [path, result] of suspicious) {
+    const shown = result.matches.slice(0, MAX_SUSPICIOUS_LINES_SHOWN);
+    const lines = shown.map(
+      (match) =>
+        `${match.line === undefined ? "somewhere in the file" : `line ${match.line}`}: ${match.pattern} (${match.why})`,
+    );
+    const more = result.matches.length - shown.length;
+    findings.push({
+      id: "suspicious-code-added",
+      severity: "high",
+      title: `risky code added to ${path}: ${[...new Set(result.matches.map((match) => match.why))].join("; ")}`,
+      detail: `${lines.join("; ")}${more > 0 ? `; and ${more} more` : ""}.${result.truncated ? ` Only the first ${MAX_ADDED_LINES_SCANNED} added lines were scanned.` : ""} These lines are in the release but not in a clean build of the source.`,
+      paths: [path],
+      evidence: { matches: shown, total: result.matches.length, truncated: result.truncated },
+    });
+  }
   if (contentChanges.length > 0) {
     findings.push({
       id: "file-changed",

@@ -49,6 +49,7 @@ written it. See [Signing it](#signing-it-in-github-actions).
     "releaseproof_verdict": "matches-source",
     "releaseproof_reportVersion": 1,
     "releaseproof_findings": { "critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0 },
+    "releaseproof_acknowledged": 0,
     "releaseproof_source": {
       "repository": "https://github.com/acme/widgets",
       "commit": "1af2730bef4365c934001f0dbc6d8a8fd316191b",
@@ -71,6 +72,7 @@ written it. See [Signing it](#signing-it-in-github-actions).
 | `releaseproof_verdict` | The verdict: `matches-source`, `differs-from-source` or `could-not-verify`. |
 | `releaseproof_reportVersion` | `reportVersion` of the [JSON report](./json-report.md) this was made from. |
 | `releaseproof_findings` | Number of findings per severity. |
+| `releaseproof_acknowledged` | Number of differences that the source's [policy file](./policy.md) acknowledged. They did not count against the verdict. |
 | `releaseproof_source` | The repository and commit the tarball was rebuilt from, and whether verified provenance certifies that commit (`false`: it was named with `--repo` and `--commit`). Absent when there was nothing to rebuild from. |
 
 The `releaseproof_…` fields are extensions, as the SLSA specification allows; a consumer
@@ -88,6 +90,10 @@ that does not know them ignores them. A JSON Schema for the whole statement is i
 
 "Could not verify" is never a pass. A consumer that needs the source to be certified, not
 only named by whoever ran the check, must look for `RELEASEPROOF_PROVENANCE_VERIFIED`.
+
+`MATCHES SOURCE` can rest on differences that the source's own policy file acknowledges. A
+consumer that needs every byte to match must also require `releaseproof_acknowledged` to be
+`0`, or the check to be run with `--no-policy`.
 
 A tarball on disk checked with `--tarball` has no provenance and no registry: its summary has
 no input attestation, its `resourceUri` is the plain package URL, and at best it carries

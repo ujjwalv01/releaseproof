@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ujjwalv01.github.io/releaseproof/schema/v1.json",
+  "title": "releaseproof policy file",
+  "description": "releaseproof.json in a source repository: how the package is built and which differences between a release and a clean rebuild are known. Read from the source commit only, never from a release. See https://ujjwalv01.github.io/releaseproof/policy.html",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "repository": {
+      "description": "The GitHub repository releases are built from, such as https://github.com/owner/repo. Replaced by --repo.",
+      "type": "string",
+      "minLength": 1
+    },
+    "build": {
+      "description": "How to rebuild the package.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "description": "Shell command that builds the package, run in the package directory. Replaced by --build-command.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "node": {
+          "description": "Node.js major version to build with. Replaced by --node.",
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 40
+        }
+      }
+    },
+    "acknowledge": {
+      "description": "Differences between a release and a clean rebuild that are known and reviewed. Critical findings and provenance findings can never be acknowledged.",
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "oneOf": [
+          {
+            "title": "A finding about a file",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rule", "path", "reason"],
+            "properties": {
+              "rule": {
+                "enum": [
+                  "file-added",
+                  "file-changed",
+                  "file-changed-whitespace",
+                  "file-missing",
+                  "binary-added",
+                  "minified-code-added",
+                  "unexpected-path",
+                  "manifest-formatting-changed"
+                ]
+              },
+              "path": {
+                "description": "A path relative to the package root. Exact, or ending in one * that stands for the rest of one file name.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "pattern": "^[^*\\\\]+\\*?$"
+              },
+              "reason": {
+                "$ref": "#/$defs/reason"
+              }
+            }
+          },
+          {
+            "title": "A finding about a package.json field",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rule", "field", "reason"],
+            "properties": {
+              "rule": {
+                "enum": [
+                  "manifest-field-changed",
+                  "script-changed",
+                  "entry-point-changed",
+                  "dependency-added",
+                  "dependency-changed",
+                  "dependency-removed",
+                  "lifecycle-script-added",
+                  "lifecycle-script-changed"
+                ]
+              },
+              "field": {
+                "description": "The field's name (gitHead, exports), or for dependencies and scripts the field, a dot and the name (dependencies.left-pad, scripts.prepare).",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "reason": {
+                "$ref": "#/$defs/reason"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "reason": {
+      "description": "Why the difference is expected. One line of plain text; it is shown in every report.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    }
+  }
+}

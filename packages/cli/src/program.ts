@@ -34,6 +34,14 @@ export function createProgram(): Command {
       "repository you expect; with --commit, the source to rebuild from when there is no provenance",
     )
     .option("--commit <sha>", "full commit SHA to rebuild from when there is no provenance")
+    .option(
+      "--workflow <path>",
+      "workflow file the release must have been built by, such as .github/workflows/release.yml; another one is a critical finding",
+    )
+    .option(
+      "--ref <pattern>",
+      "ref the release must have been built from, such as refs/heads/main or refs/tags/v* (* inside a path segment, ** across them); another one is a high finding",
+    )
     .option("--image <image>", "Docker image for the build (default: node:<major>-bookworm)")
     .option("--node <major>", "Node.js major to build with (default: from the release workflow)")
     .option("--build-command <command>", "shell command to build with instead of the detected one")
@@ -48,6 +56,14 @@ export function createProgram(): Command {
     .option(
       "--no-rekor",
       "skip looking up a staged version's provenance in the Rekor transparency log (the lookup sends Rekor the tarball's SHA-512)",
+    )
+    .option(
+      "--no-policy",
+      "do not use releaseproof.json from the source commit (its build settings, expected repository and acknowledged differences)",
+    )
+    .option(
+      "--no-rebuild",
+      "skip the rebuild: verify provenance and run the rules that need no rebuild, without Docker; the verdict is then always COULD NOT VERIFY (exit code 2)",
     )
     .option("--keep-volume", "keep the Docker volume after the run, for debugging")
     .option("--json", "print the full report as JSON (alias for --format json)")

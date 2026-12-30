@@ -50,8 +50,10 @@ compare release vs rebuild
   falls back to a full clone. Submodules are initialised when `.gitmodules` exists. It then
   prints an **inspection** JSON: root package.json, lockfiles present, `packageManager`,
   Node version files, every tracked `package.json` (name, version, private, scripts,
-  publishConfig), the release workflow's text (we know its path from provenance), and
-  whether submodules exist. Only `git` and file reads run here.
+  publishConfig), the release workflow's text (we know its path from provenance), the text of
+  a tracked `releaseproof.json` at the root and next to each `package.json` (the
+  [policy file](./policy.md); regular files only, 64 KiB each), and whether submodules
+  exist. Only `git` and file reads run here.
 - **Planning** is pure TypeScript on the host (testable with fixtures), see section 4.
 - **Stage 2** runs the chosen image, enables Corepack, installs with the lockfile frozen and
   **scripts ignored**: `npm ci --ignore-scripts`, `pnpm install --frozen-lockfile
@@ -89,7 +91,8 @@ if `.yarnrc.yml` exists, classic otherwise; `package-lock.json`/`npm-shrinkwrap.
 else npm with a warning that no lockfile makes the build non-reproducible. `bun.lock` →
 unsupported in v1.
 
-**Node version**, in order: `node-version:` of the first `actions/setup-node` step in the
+**Node version**, in order: `build.node` of the source's [policy file](./policy.md),
+`node-version:` of the first `actions/setup-node` step in the
 release workflow (the workflow's own choice is the most faithful signal), `.nvmrc` /
 `.node-version`, the lowest major allowed by `engines.node`, else 22. Image:
 `node:<major>-bookworm` (full image: has git, python3, make, g++ for native addons). The

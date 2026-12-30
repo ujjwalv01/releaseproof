@@ -240,3 +240,67 @@ describe("release.yml", () => {
     expect(text).not.toContain("| tee");
   });
 });
+
+describe("RELEASING.md", () => {
+  const workflow = readFileSync(new URL("../workflows/release.yml", import.meta.url), "utf8");
+  const guide = readFileSync(new URL("../../RELEASING.md", import.meta.url), "utf8").replace(
+    /\s+/g,
+    " ",
+  );
+  /** Job names are indented by four spaces in the workflow, step names by six and a dash. */
+  const jobs = [...workflow.matchAll(/^ {4}name: (.+)$/gm)].map((match) => match[1]);
+  const steps = [...workflow.matchAll(/^ {6}- name: (.+)$/gm)].map((match) => match[1]);
+
+  it("reads the job and step names out of the workflow", () => {
+    expect(jobs).toEqual([
+      "Version Packages PR",
+      "Stage the release with provenance",
+      "Verify the staged release with releaseproof itself",
+    ]);
+    expect(steps).toContain("Skip a version that is already staged");
+  });
+
+  it("names the two jobs that make a release, as the workflow names them", () => {
+    for (const job of jobs.slice(1)) {
+      expect(guide, job).toContain(`"${job}" job`);
+    }
+  });
+
+  it("only quotes steps and jobs that the workflow has", () => {
+    const quoted = [...guide.matchAll(/"([^"]+)" (step|job)/g)].map((match) => match[1]);
+    expect(quoted.length).toBeGreaterThan(4);
+    const known = new Set([...jobs, ...steps]);
+    expect(quoted.filter((name) => !known.has(name))).toEqual([]);
+  });
+
+  it("gives the approve and reject commands the way the workflow's summaries do", () => {
+    expect(workflow).toContain("npx -y npm@latest stage approve");
+    expect(guide).toContain("npx -y npm@latest stage approve <stage-id>");
+    expect(guide).toContain("npx -y npm@latest stage reject <stage-id>");
+    expect(guide).toContain("releaseproof-report-<version>");
+    expect(workflow).toMatch(
+      /name: releaseproof-report-\$\{\{ needs\.stage\.outputs\.version \}\}/,
+    );
+    expect(workflow).toContain("retention-days: 90");
+    expect(guide).toContain("for 90 days");
+  });
+
+  it("names the workflow that checks the published version, as that workflow names itself", () => {
+    const verify = readFileSync(
+      new URL("../workflows/verify-release.yml", import.meta.url),
+      "utf8",
+    );
+    expect(verify).toMatch(/^name: Verify published release$/m);
+    expect(verify).toMatch(/^ {2}release:\n {4}types: \[published\]$/m);
+    expect(verify).toMatch(/^ {2}workflow_dispatch:$/m);
+    expect(guide).toContain('"Verify published release" workflow');
+  });
+
+  it("names the summaries the stage script writes", () => {
+    const script = readFileSync(new URL("./release-stage.mjs", import.meta.url), "utf8");
+    for (const heading of ["Already staged", "Not staged: 409 Conflict"]) {
+      expect(script, heading).toContain(`## ${heading}`);
+      expect(guide, heading).toContain(`"${heading}" summary`);
+    }
+  });
+});

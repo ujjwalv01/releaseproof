@@ -8,9 +8,9 @@ the same inputs always produce the same findings.
 
 | Verdict | Exit code | When |
 | --- | --- | --- |
-| `MATCHES SOURCE` | 0 | Rebuilt from the source, every file byte-identical after normalization, and no `critical` or `high` finding. Lower-severity notes can still be present and are listed. |
-| `DIFFERS FROM SOURCE` | 1 | Any file differs (changed, missing or added), or any `critical`/`high` finding, even when the files match (for example a forged provenance claim). |
-| `COULD NOT VERIFY` | 2 | No source to rebuild from (no verified provenance and no `--repo`/`--commit`), the rebuild failed, or a tarball could not be read. Never read this as "safe"; findings that need attention are still listed. |
+| `MATCHES SOURCE` | 0 | Rebuilt from the source, every file byte-identical after normalization, and no `critical` or `high` finding. Lower-severity notes can still be present and are listed. A difference that the source's [policy file](./policy.md) acknowledges does not count; the verdict then says how many were acknowledged. |
+| `DIFFERS FROM SOURCE` | 1 | Any file differs (changed, missing or added) without being acknowledged, or any `critical`/`high` finding, even when the files match (for example a forged provenance claim). |
+| `COULD NOT VERIFY` | 2 | No source to rebuild from (no verified provenance and no `--repo`/`--commit`), the rebuild failed, the rebuild was skipped with `--no-rebuild`, or a tarball could not be read. Never read this as "safe"; findings that need attention are still listed. |
 
 The same statuses, findings and exit codes appear in the machine-readable report; see
 [json-report.md](./json-report.md).
@@ -23,7 +23,11 @@ whose attestations the registry hides until approval, that provenance may come f
 Rekor transparency log, and then only from an entry built from `--repo`. If there is no
 verified provenance, `--repo` and `--commit` name it, and the verdict says the source was
 "named by you, not certified by provenance". With verified provenance, `--repo` is an
-expectation: a release built from any other repository is `critical`.
+expectation: a release built from any other repository is `critical`. `--workflow` and
+`--ref` narrow it further, to one workflow file and to the refs you release from. All three
+are compared with the certificate, never with what the build job says about itself. Without
+verified provenance `--workflow` and `--ref` cannot be checked, and a `provenance-note` says
+so.
 
 A tarball checked from disk with `--tarball` has no provenance, and none is looked up for it,
 so its source is always the one named with `--repo` and `--commit`.
@@ -43,16 +47,18 @@ so its source is always the one named with `--repo` and `--commit`.
 | `provenance-invalid` | critical | An attestation exists but fails verification (signature, subject digest, certificate checks). |
 | `provenance-claim-mismatch` | critical | The SLSA predicate (written by the build job from environment variables) disagrees with the Fulcio certificate (issued from GitHub's OIDC token) on repository, commit, ref, workflow, trigger, run or builder. |
 | `provenance-repository-unexpected` | critical | The certified repository is not the one given with `--repo`. |
+| `provenance-workflow-unexpected` | critical | The certified workflow file is not the one given with `--workflow` (for example a `sneaky.yml` added next to `release.yml`). The path is compared exactly, case included. |
 | `provenance-repository-differs-from-manifest` | high | The certified repository is not the `repository` field of package.json. |
 | `provenance-trigger-unusual` | high | The release workflow ran on an event other than push, release, workflow_dispatch, create or schedule (for example `pull_request_target`). |
 | `provenance-ref-unusual` | high | The build ref is not a branch or a tag (for example `refs/pull/…`). |
+| `provenance-ref-unexpected` | high | The certified build ref does not match `--ref`, a full ref or a pattern such as `refs/tags/v*` (`*` matches inside a path segment, `**` across them). |
 | `publish-attestation-invalid` | high | The registry's own publish attestation does not verify. |
 | `provenance-unsupported` | medium | Provenance exists but is not GitHub Actions / SLSA v1. |
 | `provenance-missing` | medium / info | The registry has no attestations for the version. Info for a tarball checked from disk with `--tarball`: provenance is only created when a package is published, so there is nothing to look at yet. |
 | `provenance-signer-outside-repository` | medium | The signing workflow lives in another repository (shared reusable release workflows). |
 | `provenance-runner-self-hosted` | low | Built on a self-hosted runner. |
 | `publish-attestation-missing` | low | Provenance verifies but there is no registry publish attestation. Not reported for staged versions, which get one on approval. |
-| `provenance-note` | info | Warnings from verification, such as ignored unknown attestation types. |
+| `provenance-note` | info | Warnings from verification, such as ignored unknown attestation types, and a `--workflow` or `--ref` that could not be checked because the provenance did not verify. |
 
 ## package.json rules
 
@@ -83,13 +89,41 @@ Compared field by field against the rebuilt package.json; key order never counts
 | `obfuscated-code-added` | critical | Code (including scripts starting with `#!`) the source does not produce that shows obfuscation signals: hex-named identifiers (`_0x…`), many hex/unicode escapes, dynamic evaluation plus encoded payloads. | 
 | `file-type-changed` | critical | A file in the source is a link or directory in the release, or vice versa. |
 | `file-added` | high | Files in the release that a clean build does not produce. |
-| `file-changed` | high | Files whose content differs; a unified diff is attached for text files up to 1 MB. |
+| `file-changed` | high | Files whose content differs; a unified diff is attached for text files up to 1 MB. Files with a `suspicious-code-added` finding come first. |
+| `suspicious-code-added` | high | The lines a release added to a text file the source also produces contain one of the [risky patterns](#risky-patterns-in-added-lines) below. One finding per file, with the line numbers in the released file. It is listed before the other `high` findings. |
 | `binary-added` | high | Added files that are binary and not an image, font or similar asset. |
 | `minified-code-added` | high | Minified code the rebuild did not produce. |
 | `unexpected-path` | high / medium | `.github/`, `.vscode/`, `.idea/`, `.devcontainer/`, `.devcontainer.json`, `.mcp.json`, `.claude/`, `.cursor/`, `.windsurf/`, `.aider/` (`.aider.conf.yml`), `.codex/`, `.gemini/`, `.roo/` (`.roorules`), `.clinerules`, `.continue/`, `.kiro/`, `.amazonq/`, `.junie/`, `CLAUDE.md`-style files, `.git/`, `.yarnrc`, `.yarnrc.yml`, `.husky/`; credential-looking files at any depth: `.env` and `.env.*` (except `.env.example`, `.env.sample`, `.env.template`), `.npmrc`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa` / `id_dsa` / `id_ecdsa` / `id_ed25519` (and `*_sk` variants), `.git-credentials`, `.netrc`, `.ssh/`, `.aws/`, `.docker/config.json`, `.kube/`. Medium when the source produces them too. |
 | `file-missing` | medium | Files a clean build produces that the release lacks. |
 | `native-code-present` | info / medium | Native code identical to the source (info), or present with no rebuild to compare with (medium). |
 | `file-changed-whitespace` | low | Only line endings or trailing whitespace differ. |
+
+### Risky patterns in added lines
+
+`suspicious-code-added` reads the diff of every changed text file (except `package.json`,
+which the package.json rules explain) and looks only at what the release added. It does not
+decide anything: the file already differs, which is `file-changed`. It tells a reviewer which
+lines to read first when the diff is long or many files changed.
+
+| Pattern | Why it is listed | Counts when |
+| --- | --- | --- |
+| `child_process`, `execSync(` / `execFileSync(`, `spawn(` / `spawnSync(` | runs commands | always |
+| `eval(`, `new Function(`, `Function("…")`, `vm.runIn…` | runs strings as code | always |
+| `Buffer.from(…, "base64")`, `atob(` | decodes a payload | the same file also gained a pattern from the two rows above |
+| `process.env` | reads the environment | the same file also gained a network call |
+| `fetch(`, `http.request(` / `https.request(` / `.get(`, `net.connect(`, `dns.…` | talks to the network | the same file also gained `process.env` |
+| a `http(s)://` or `ws(s)://` URL | a new endpoint | its host appears nowhere in the rebuilt file |
+
+- A pattern counts when the added lines use it more often than the lines they replace, so an
+  edit on a line that already called `eval(` is not reported, also in a minified file that is
+  one long line.
+- Plain regular expressions, no parsing and no execution. At most 5,000 added lines are read
+  per file; the finding says so when more were added. A file too large for a line diff (over
+  1 MB) is compared as a whole, up to 8 MB, and reported without line numbers.
+- The finding shows the pattern's name from this table, or the host name, never text copied
+  from the package.
+- It is a pointer, not a scan result: code that does the same thing in another way is not
+  listed, and still differs from the source.
 
 ## Source rules
 
@@ -98,3 +132,25 @@ Compared field by field against the rebuilt package.json; key order never counts
 | `version-not-in-source` | low | The commit's package.json has a different version than the release. |
 | `no-lockfile` | low | The repository has no lockfile, so dependency versions are not pinned. |
 | `rebuild-note` | info | Other planner notes, such as git submodules being used. |
+
+## Policy rules
+
+The source repository can carry a [policy file](./policy.md), `releaseproof.json`, with its
+build settings and the differences its maintainers know about. It is read from the source
+commit only.
+
+| Id | Severity | Triggers when |
+| --- | --- | --- |
+| `policy-problem` | medium | Something in the policy file of the source commit was not understood or not used: invalid JSON, an unknown key, a value of the wrong type, an `acknowledge` entry that is malformed, that names a finding which cannot be acknowledged, or that covers nothing in this release. Also when the release contains its own `releaseproof.json` that is not the commit's; a policy inside a release is never read. |
+| `policy-note` | info | The policy file acknowledges differences, but the release has no verified provenance for the commit the file was read from (the commit was named with `--repo` and `--commit`). The acknowledgements are not used and every difference is judged. |
+
+### Acknowledged findings
+
+A finding that the policy file acknowledges stays in the report. Its severity becomes
+`info`, it is marked `acknowledged, was <severity>`, and the policy's reason is added to its
+detail. It no longer makes the verdict `DIFFERS FROM SOURCE`.
+
+Only differences that name a file or a `package.json` field can be acknowledged; the list is
+in [policy.md](./policy.md#what-can-be-acknowledged). A `critical` finding never can, and
+neither can any provenance rule. Nothing is acknowledged for a release without verified
+provenance. `--no-policy` turns the file off, so that every finding keeps its severity.

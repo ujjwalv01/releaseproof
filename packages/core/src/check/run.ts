@@ -18,6 +18,7 @@ import {
 } from "../rebuild/run.js";
 import { type SourceRef, sourceFromProvenance, validateSource } from "../rebuild/source.js";
 import { parseSpec } from "../registry/spec.js";
+import { parseExpectedRef, parseExpectedWorkflow } from "../rules/expectations.js";
 import { normalizeGithubRepository } from "../rules/repository.js";
 import { buildVerdict, type Verdict } from "../verdict/verdict.js";
 
@@ -42,9 +43,24 @@ export interface CheckOptions {
   /** Expected repository; also the rebuild source together with `commit` when provenance is missing. */
   repository?: string | undefined;
   commit?: string | undefined;
+  /**
+   * Workflow file the release must have been built by, e.g. `.github/workflows/release.yml`.
+   * Compared with the certificate; another workflow is a critical finding.
+   */
+  workflow?: string | undefined;
+  /**
+   * Ref the release must have been built from, or a pattern for it, e.g. `refs/heads/main` or
+   * `refs/tags/v*`. Compared with the certificate; another ref is a high finding.
+   */
+  ref?: string | undefined;
   image?: string | undefined;
   nodeMajor?: number | undefined;
   buildCommand?: string | undefined;
+  /**
+   * Use `releaseproof.json` from the source commit: its build settings, the repository it
+   * names, and the differences it acknowledges. Defaults to true; false is `--no-policy`.
+   */
+  policy?: boolean | undefined;
   /** Use the cached Sigstore trust root without refreshing it. */
   offline?: boolean | undefined;
   /**
@@ -54,6 +70,12 @@ export interface CheckOptions {
   rekor?: boolean | undefined;
   tufCachePath?: string | undefined;
   keepVolume?: boolean | undefined;
+  /**
+   * False skips the rebuild and the comparison (`--no-rebuild`): provenance and the rules that
+   * need no rebuild are still checked, Docker is never started, and the verdict is always
+   * could-not-verify. Defaults to true.
+   */
+  rebuild?: boolean | undefined;
   toolVersion?: string | undefined;
   timeouts?: Partial<StageTimeouts> | undefined;
   memory?: string | undefined;
@@ -82,7 +104,8 @@ const defaultDeps: CheckDeps = {
 };
 
 export interface RebuildReport {
-  status: "ok" | "failed";
+  /** "skipped" when the caller asked for no rebuild; then there are no stages and no plan. */
+  status: "ok" | "failed" | "skipped";
   failure?: string | undefined;
   image?: string | undefined;
   imageDigest?: string | undefined;
@@ -112,6 +135,28 @@ export interface DiffReport {
   problems: { release: string[]; rebuild: string[] };
 }
 
+/** The source commit's policy file and what the check took from it. */
+export interface PolicyReport {
+  /** Path of the file in the source commit. */
+  file: string;
+  /** False with `--no-policy`: the file was found and nothing in it was used. */
+  applied: boolean;
+  /** Settings taken from the file: "repository", "build.command", "build.node", "acknowledge". */
+  used: string[];
+  /** Settings the file has that an option replaced. */
+  overridden: string[];
+  /** Findings the file acknowledged. */
+  acknowledged: number;
+  /** `policy-problem` findings about the file. */
+  problems: number;
+}
+
+const POLICY_SETTINGS = ["repository", "build.command", "build.node", "acknowledge"];
+
+function inSettingsOrder(settings: string[]): string[] {
+  return POLICY_SETTINGS.filter((setting) => settings.includes(setting));
+}
+
 /** Schema version of the JSON report; bumped only when its shape changes incompatibly. */
 export const REPORT_VERSION = 1;
 
@@ -134,6 +179,8 @@ export interface CheckReport {
   provenance: ProvenanceResult;
   source: SourceRef | undefined;
   rebuild: RebuildReport | undefined;
+  /** Undefined when the source commit has no policy file, or no commit was inspected. */
+  policy?: PolicyReport | undefined;
   diff: DiffReport | undefined;
   verdict: Verdict;
   durationMs: number;
@@ -276,6 +323,9 @@ function localProvenance(): ProvenanceResult {
  * The whole check: fetch, verify provenance, rebuild from the source, diff, decide.
  * Throws ToolError only for environment problems (registry unreachable, bad options,
  * Docker missing); everything about the package itself ends up in the verdict.
+ *
+ * With `rebuild: false` the rebuild and the diff are left out and nothing touches Docker.
+ * Nothing was compared then, so that run can never end as a match.
  */
 export async function runCheck(
   options: CheckOptions,
@@ -291,6 +341,9 @@ export async function runCheck(
       `--repo must be a GitHub repository such as https://github.com/owner/repo or owner/repo, got "${options.repository}"`,
     );
   }
+  // Usage errors: a value that could never equal a certified path or ref.
+  const expectedWorkflow = parseExpectedWorkflow(options.workflow);
+  const expectedRef = parseExpectedRef(options.ref);
   const started = Date.now();
   const log = options.log ?? (() => {});
   const registryOptions = {
@@ -382,7 +435,10 @@ export async function runCheck(
   let rebuilt: TarballContents | undefined;
   let diff: DiffResult | undefined;
   let rebuildDurationMs = 0;
-  if (source) {
+  const skipRebuild = options.rebuild === false;
+  if (skipRebuild) {
+    log("not rebuilding: --no-rebuild");
+  } else if (source) {
     log(`rebuilding from ${source.repository}@${source.commit.slice(0, 7)}`);
     const rebuildStarted = Date.now();
     rebuild = await deps.rebuildPackage(
@@ -394,6 +450,7 @@ export async function runCheck(
           nodeMajor: options.nodeMajor,
           buildCommand: options.buildCommand,
         },
+        usePolicy: options.policy,
         keepVolume: options.keepVolume,
         timeouts: options.timeouts,
         memory: options.memory,
@@ -414,6 +471,14 @@ export async function runCheck(
     log("no source to rebuild from");
   }
 
+  // The policy comes from the commit that was planned for the rebuild, and from nowhere
+  // else. Without a plan there is no policy, whatever the release itself contains.
+  const planned = rebuild?.plan?.policy;
+  const policyRepository =
+    options.repository === undefined && planned?.applied ? planned.policy.repository : undefined;
+  if (policyRepository !== undefined) {
+    log(`expecting ${policyRepository}, as ${planned?.file} in the source says`);
+  }
   const verdict = buildVerdict({
     artifact,
     provenance,
@@ -422,8 +487,43 @@ export async function runCheck(
     release,
     rebuilt,
     diff,
-    expectations: { repository: options.repository },
+    rebuildSkipped: skipRebuild,
+    expectations: {
+      repository: options.repository ?? policyRepository,
+      ...(policyRepository !== undefined ? { repositoryFrom: "policy" as const } : {}),
+      workflow: expectedWorkflow,
+      ref: expectedRef,
+    },
+    policy: rebuild?.plan
+      ? {
+          file: planned?.file,
+          applied: planned?.applied ?? options.policy !== false,
+          certified: source?.verified === true,
+          text: planned?.text,
+          problems: planned?.problems ?? [],
+          acknowledge: planned?.policy.acknowledge ?? [],
+        }
+      : undefined,
   });
+  const policy: PolicyReport | undefined = planned
+    ? {
+        file: planned.file,
+        applied: planned.applied,
+        used: inSettingsOrder([
+          ...planned.used,
+          ...(policyRepository !== undefined ? ["repository"] : []),
+          ...((verdict.acknowledged ?? 0) > 0 ? ["acknowledge"] : []),
+        ]),
+        overridden: inSettingsOrder([
+          ...planned.overridden,
+          ...(options.repository !== undefined && planned.policy.repository !== undefined
+            ? ["repository"]
+            : []),
+        ]),
+        acknowledged: verdict.acknowledged ?? 0,
+        problems: verdict.findings.filter((finding) => finding.id === "policy-problem").length,
+      }
+    : undefined;
 
   return {
     reportVersion: REPORT_VERSION,
@@ -441,7 +541,12 @@ export async function runCheck(
     },
     provenance,
     source,
-    rebuild: rebuild ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume) : undefined,
+    rebuild: skipRebuild
+      ? { status: "skipped", stages: [], durationMs: 0 }
+      : rebuild
+        ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume)
+        : undefined,
+    policy,
     diff: diff ? diffReport(diff) : undefined,
     verdict,
     durationMs: Date.now() - started,

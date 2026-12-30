@@ -212,6 +212,7 @@ describe("buildVerificationSummary", () => {
         releaseproof_verdict: "matches-source",
         releaseproof_reportVersion: 1,
         releaseproof_findings: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+        releaseproof_acknowledged: 0,
         releaseproof_source: {
           repository: FIXTURE_REPOSITORY,
           commit: "a".repeat(40),
@@ -308,6 +309,24 @@ describe("buildVerificationSummary", () => {
       certifiedByProvenance: false,
     });
     expect(schemaProblems(JSON.parse(JSON.stringify(statement)), schema)).toEqual([]);
+  });
+
+  it("says how many differences the source's policy file acknowledged", async () => {
+    const report = await check({ release: "clean" });
+    expect(
+      buildVerificationSummary(report, { timeVerified }).predicate.releaseproof_acknowledged,
+    ).toBe(0);
+    // A match that rests on acknowledged differences still passes, and says that it does.
+    const acknowledged = { ...report, verdict: { ...report.verdict, acknowledged: 2 } };
+    const statement = buildVerificationSummary(acknowledged, { timeVerified });
+    expect(statement.predicate.verificationResult).toBe("PASSED");
+    expect(statement.predicate.releaseproof_acknowledged).toBe(2);
+    expect(schemaProblems(JSON.parse(JSON.stringify(statement)), schema)).toEqual([]);
+    // Reports written before the policy file existed have no count: none was acknowledged.
+    const older = { ...report, verdict: { ...report.verdict, acknowledged: undefined } };
+    expect(
+      buildVerificationSummary(older, { timeVerified }).predicate.releaseproof_acknowledged,
+    ).toBe(0);
   });
 
   it("names the source and counts the findings of a release that differs", async () => {

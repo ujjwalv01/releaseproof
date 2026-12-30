@@ -2,7 +2,9 @@ name: Action self-test
 
 # Runs the committed action bundle for real: rebuilds a known-good release in Docker on a
 # GitHub-hosted runner and expects MATCHES SOURCE, and a PASSED verification summary for it.
-# Never runs on pull_request_target.
+# A second job runs it with rebuild "false" and with Docker out of reach: it must still verify
+# the provenance, and must report could-not-verify, never a match. Never runs on
+# pull_request_target.
 on:
   push:
     branches: [main]
@@ -31,6 +33,9 @@ jobs:
           # The action defaults "repo" to this repository; sigstore is built elsewhere.
           repo: https://github.com/sigstore/sigstore-js
           commit: ""
+          # What the provenance of sigstore@5.0.0 certifies; anything else would be a finding.
+          workflow: .github/workflows/release.yml
+          ref: refs/heads/main
           node: "22"
           report-path: releaseproof-report.json
           vsa-path: releaseproof.vsa.json
@@ -93,4 +98,67 @@ jobs:
         if: always()
         with:
           name: releaseproof-report
+          path: releaseproof-report.json
+
+  no-rebuild:
+    name: releaseproof action without Docker (rebuild false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # No Docker is the case the input exists for. This runner has Docker, so every docker
+      # command in this job is pointed at a socket that does not exist. (A macOS runner has no
+      # Docker at all, but a job can wait a long time for one.)
+      DOCKER_HOST: unix:///var/run/releaseproof-no-docker.sock
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Make sure Docker cannot be reached from this job
+        run: |
+          if docker info >/dev/null 2>&1; then
+            echo "::error::Docker answers, so this job would not prove anything"
+            exit 1
+          fi
+          echo "Docker is out of reach: $DOCKER_HOST"
+
+      - name: Check provenance and rules only
+        id: check
+        uses: ./ # action.yml at the repository root
+        with:
+          package: sigstore
+          version: 5.0.0
+          repo: https://github.com/sigstore/sigstore-js
+          commit: ""
+          rebuild: "false"
+          # The verdict is always could-not-verify without a rebuild; the next step judges it.
+          fail-on: never
+          report-path: releaseproof-report.json
+
+      - name: Assert that nothing was rebuilt and nothing is called a match
+        env:
+          VERDICT: ${{ steps.check.outputs.verdict }}
+          EXIT_CODE: ${{ steps.check.outputs.exit-code }}
+        run: |
+          echo "verdict=$VERDICT exit-code=$EXIT_CODE"
+          test "$VERDICT" = "could-not-verify"
+          test "$EXIT_CODE" = "2"
+          node -e '
+            const report = JSON.parse(require("node:fs").readFileSync("releaseproof-report.json", "utf8"));
+            const facts = {
+              provenance: report.provenance.status,
+              rebuild: report.rebuild && report.rebuild.status,
+              stages: report.rebuild && report.rebuild.stages.length,
+              diff: report.diff === undefined ? "absent" : "present",
+              verdict: report.verdict.status,
+            };
+            console.log(facts);
+            const wanted = { provenance: "verified", rebuild: "skipped", stages: 0, diff: "absent", verdict: "could-not-verify" };
+            if (JSON.stringify(facts) !== JSON.stringify(wanted)) process.exit(1);
+          '
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: releaseproof-report-no-rebuild
           path: releaseproof-report.json

@@ -70,7 +70,163 @@ function report(overrides: Partial<CheckReport> = {}): CheckReport {
   };
 }
 
+describe("formatReport: the policy file of the source (#244)", () => {
+  const policy = {
+    file: "releaseproof.json",
+    applied: true,
+    used: [] as string[],
+    overridden: [] as string[],
+    acknowledged: 0,
+    problems: 0,
+  };
+
+  it("has no Policy row when the commit has no policy file", () => {
+    expect(formatReport(report())).not.toContain("Policy");
+  });
+
+  it("says what was taken from the file, between the rebuild and the files", () => {
+    const text = formatReport(
+      report({
+        policy: {
+          ...policy,
+          used: ["repository", "build.command", "build.node", "acknowledge"],
+          acknowledged: 2,
+        },
+      }),
+    );
+    expect(text).toContain(
+      "Policy       releaseproof.json in the source: sets the expected repository, build command, Node.js version; acknowledges 2 findings\n",
+    );
+    expect(text.indexOf("Rebuild")).toBeLessThan(text.indexOf("Policy"));
+    expect(text.indexOf("Policy")).toBeLessThan(text.indexOf("Files"));
+  });
+
+  it("says when options replaced its settings, and when it has problems", () => {
+    const text = formatReport(
+      report({
+        policy: {
+          ...policy,
+          file: "packages/client/releaseproof.json",
+          overridden: ["build.command", "build.node"],
+          acknowledged: 1,
+          problems: 2,
+        },
+      }),
+    );
+    expect(text).toContain(
+      "Policy       packages/client/releaseproof.json in the source: sets nothing; acknowledges 1 finding\n" +
+        "             your options replace its build command, Node.js version\n" +
+        "             2 problems with the file; see policy-problem below\n",
+    );
+  });
+
+  it("says when the file was found and not used", () => {
+    expect(formatReport(report({ policy: { ...policy, applied: false } }))).toContain(
+      "Policy       releaseproof.json in the source, not used (--no-policy)\n",
+    );
+  });
+
+  it("marks an acknowledged finding with what it was", () => {
+    const text = formatReport(
+      report({
+        verdict: {
+          status: "matches-source",
+          exitCode: 0,
+          summary: "MATCHES SOURCE: 9 files identical, and 1 acknowledged difference",
+          reasons: ["9 files identical"],
+          findings: [
+            {
+              id: "file-added",
+              severity: "info",
+              title: "1 file not produced by the source",
+              detail:
+                "These files are in the release. Acknowledged by releaseproof.json in the source (was high): dist/build-info.json (written by release.yml).",
+              paths: ["dist/build-info.json"],
+              acknowledged: {
+                severity: "high",
+                reasons: { "dist/build-info.json": "written by release.yml" },
+              },
+            },
+            { id: "rebuild-note", severity: "info", title: "a note", detail: "a note" },
+          ],
+          counts: { critical: 0, high: 0, medium: 0, low: 0, info: 2 },
+          acknowledged: 1,
+        },
+      }),
+    );
+    expect(text).toContain("  INFO      file-added (acknowledged, was high)\n");
+    expect(text).toContain("(was high): dist/build-info.json (written by release.yml).\n");
+    // A finding that was not acknowledged keeps its plain heading.
+    expect(text).toContain("  INFO      rebuild-note\n");
+  });
+});
+
 describe("formatReport", () => {
+  it("prints the risky lines of a changed file before the patches of file-changed", () => {
+    const text = formatReport(
+      report({
+        verdict: {
+          status: "differs-from-source",
+          exitCode: 1,
+          summary: "DIFFERS FROM SOURCE: files differ",
+          reasons: ["files differ"],
+          findings: [
+            {
+              id: "suspicious-code-added",
+              severity: "high",
+              title: "risky code added to lib/index.js: runs commands",
+              detail:
+                "line 42: child_process (runs commands). These lines are in the release but not in a clean build of the source.",
+              paths: ["lib/index.js"],
+            },
+            {
+              id: "file-changed",
+              severity: "high",
+              title: "1 file differ from the source",
+              detail: "The content is not what a clean build of the source produces.",
+              paths: ["lib/index.js"],
+              evidence: { patches: { "lib/index.js": "---\n+++\n@@ -1 +1,2 @@\n one\n+two\n" } },
+            },
+          ],
+          counts: { critical: 0, high: 2, medium: 0, low: 0, info: 0 },
+        },
+      }),
+    );
+    const pointer = text.indexOf("HIGH      suspicious-code-added");
+    const patch = text.indexOf("--- lib/index.js");
+    expect(pointer).toBeGreaterThan(-1);
+    expect(patch).toBeGreaterThan(pointer);
+    expect(text).toContain("            line 42: child_process (runs commands).");
+    // The path is in the title, so it is not listed a second time under that finding.
+    const ownLines = text.slice(pointer, text.indexOf("HIGH      file-changed"));
+    expect(ownLines).not.toMatch(/^ {14}lib\/index\.js$/m);
+  });
+
+  it("says that a skipped rebuild was not run and that nothing was compared", () => {
+    const text = formatReport(
+      report({
+        rebuild: { status: "skipped", stages: [], durationMs: 0 },
+        diff: undefined,
+        verdict: {
+          status: "could-not-verify",
+          exitCode: 2,
+          summary:
+            "COULD NOT VERIFY: the rebuild was skipped (--no-rebuild): provenance is verified, and the files were not compared with the source",
+          reasons: [
+            "the rebuild was skipped (--no-rebuild): provenance is verified, and the files were not compared with the source",
+          ],
+          findings: [],
+          counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+        },
+      }),
+    );
+    expect(text).toContain("Provenance   VERIFIED  sigstore/sigstore-js@7d2900e");
+    expect(text).toContain("Rebuild      not run (--no-rebuild)\n");
+    expect(text).toContain("Files        9 in the release; nothing to compare with\n");
+    expect(text).toContain("Verdict: COULD NOT VERIFY: the rebuild was skipped (--no-rebuild)");
+    expect(text).not.toMatch(/FAILED|MATCHES SOURCE|identical/);
+  });
+
   it.each(["ok", "failed"] as const)("shows the image digest for a %s rebuild", (status) => {
     const imageDigest = `node@sha256:${"0123456789abcdef".repeat(4)}`;
     const input = report({

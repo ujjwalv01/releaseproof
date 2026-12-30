@@ -86,7 +86,8 @@ function canonical(value: unknown): string {
   );
 }
 
-function same(a: unknown, b: unknown): boolean {
+/** Equal as JSON values; the order of object keys does not count. */
+export function sameJson(a: unknown, b: unknown): boolean {
   return canonical(a) === canonical(b);
 }
 
@@ -129,7 +130,7 @@ export function manifestRules(context: RuleContext): Finding[] {
     });
   }
   const expected = rebuild?.ok ? rebuild.manifest : undefined;
-  if (expected && same(release.manifest, expected)) {
+  if (expected && sameJson(release.manifest, expected)) {
     const releaseBytes = context.release.entries.get("package.json")?.sha256;
     const rebuildBytes = context.rebuild?.entries.get("package.json")?.sha256;
     if (releaseBytes !== rebuildBytes) {
@@ -262,7 +263,7 @@ export function manifestRules(context: RuleContext): Finding[] {
     }
 
     for (const field of ENTRY_POINT_FIELDS) {
-      if (!same(release.manifest[field], expected[field])) {
+      if (!sameJson(release.manifest[field], expected[field])) {
         findings.push({
           id: "entry-point-changed",
           severity: "high",
@@ -276,7 +277,7 @@ export function manifestRules(context: RuleContext): Finding[] {
 
     const covered = new Set<string>([...DEPENDENCY_FIELDS, ...ENTRY_POINT_FIELDS, "scripts"]);
     const otherFields = [...new Set([...Object.keys(release.manifest), ...Object.keys(expected)])]
-      .filter((field) => !covered.has(field) && !same(release.manifest[field], expected[field]))
+      .filter((field) => !covered.has(field) && !sameJson(release.manifest[field], expected[field]))
       .sort();
     if (otherFields.length > 0) {
       findings.push({

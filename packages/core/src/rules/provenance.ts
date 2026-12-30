@@ -1,3 +1,4 @@
+import { refMatches } from "./expectations.js";
 import { normalizeGithubRepository } from "./repository.js";
 import type { Finding, RuleContext } from "./types.js";
 
@@ -77,12 +78,21 @@ export function provenanceRules(context: RuleContext): Finding[] {
     const certified = normalizeGithubRepository(source.repository);
     const expected = normalizeGithubRepository(context.expectations.repository);
     if (context.expectations.repository && certified !== expected) {
+      const fromPolicy = context.expectations.repositoryFrom === "policy";
       findings.push({
         id: "provenance-repository-unexpected",
         severity: "critical",
-        title: `built from ${source.repository}, not the repository you expected`,
-        detail: `You expected ${context.expectations.repository}. A release built from another repository is not your release.`,
-        evidence: { certified: source.repository, expected: context.expectations.repository },
+        title: fromPolicy
+          ? `built from ${source.repository}, not the repository its own policy file names`
+          : `built from ${source.repository}, not the repository you expected`,
+        detail: fromPolicy
+          ? `${context.policy?.file ?? "The policy file"} in the source commit says releases are built from ${context.expectations.repository}. This one was built somewhere else: by a fork that kept the file, or by someone passing it off as that project's release.`
+          : `You expected ${context.expectations.repository}. A release built from another repository is not your release.`,
+        evidence: {
+          certified: source.repository,
+          expected: context.expectations.repository,
+          ...(fromPolicy ? { expectedBy: "policy" } : {}),
+        },
       });
     }
     const manifest = normalizeGithubRepository(context.manifestRepository);
@@ -123,6 +133,42 @@ export function provenanceRules(context: RuleContext): Finding[] {
         detail: "Self-hosted runners are only as clean as the machine they run on.",
         evidence: { runnerEnvironment: source.runnerEnvironment },
       });
+    }
+  }
+
+  // --workflow and --ref are statements about the certificate. They are only compared with a
+  // source that verified; anything else gets a note, so an expectation that could not be
+  // checked is never mistaken for one that held.
+  const { workflow: expectedWorkflow, ref: expectedRef } = context.expectations;
+  const verifiedSource = provenance.status === "verified" ? provenance.source : undefined;
+  if (verifiedSource) {
+    if (expectedWorkflow !== undefined && verifiedSource.workflowPath !== expectedWorkflow) {
+      findings.push({
+        id: "provenance-workflow-unexpected",
+        severity: "critical",
+        title: `built by ${verifiedSource.workflowPath ?? "a workflow the certificate does not name"}, not the workflow you expected`,
+        detail: `You expected ${expectedWorkflow}. Anyone who can push to the repository can add a workflow and publish from it with valid provenance, so a release built by another workflow did not go through your release process.`,
+        evidence: { certified: verifiedSource.workflowPath, expected: expectedWorkflow },
+      });
+    }
+    if (expectedRef !== undefined && !refMatches(expectedRef, verifiedSource.ref)) {
+      findings.push({
+        id: "provenance-ref-unexpected",
+        severity: "high",
+        title: `built from ref ${verifiedSource.ref}, not the ref you expected`,
+        detail: `You expected a ref matching ${expectedRef}. A release from another branch or tag did not come from where you release.`,
+        evidence: { certified: verifiedSource.ref, expected: expectedRef },
+      });
+    }
+  } else {
+    for (const [option, expected] of [
+      ["--workflow", expectedWorkflow],
+      ["--ref", expectedRef],
+    ] as const) {
+      if (expected !== undefined) {
+        const note = `${option} ${expected} could not be checked: provenance is ${provenance.status}`;
+        findings.push({ id: "provenance-note", severity: "info", title: note, detail: note });
+      }
     }
   }
 

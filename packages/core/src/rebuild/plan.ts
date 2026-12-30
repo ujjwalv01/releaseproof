@@ -1,4 +1,5 @@
 import { ToolError } from "../errors.js";
+import { type Policy, parsePolicy } from "../policy/policy.js";
 import type { PackageInfo, RepoInspection } from "./inspect.js";
 
 export const WORK_DIR = "/work";
@@ -68,6 +69,24 @@ export interface Command {
   cwd: string;
 }
 
+/** The policy file of the package in the source commit, and what the plan took from it. */
+export interface PolicyUse {
+  /** Path of the file in the commit: next to the package.json, else at the repository root. */
+  file: string;
+  /** False when the caller said not to use policy files; nothing in the file is read then. */
+  applied: boolean;
+  /** The file's text, when it could be read. */
+  text: string | undefined;
+  /** The parts of the file that were understood. Empty when `applied` is false. */
+  policy: Policy;
+  /** What was not understood, or why the file was not read. */
+  problems: string[];
+  /** Build settings the plan took from the file: "build.command", "build.node". */
+  used: string[];
+  /** Build settings the file has that an option replaced. */
+  overridden: string[];
+}
+
 export interface BuildPlan {
   packageDir: string;
   packageName: string;
@@ -94,6 +113,8 @@ export interface BuildPlan {
   /** Directory that gets packed: the package dir or `publishConfig.directory`. */
   packDir: string;
   warnings: string[];
+  /** Undefined when the commit has no policy file for this package. */
+  policy?: PolicyUse | undefined;
 }
 
 export interface PlanOverrides {
@@ -107,6 +128,43 @@ export interface PlanInput {
   inspection: RepoInspection;
   target: { name: string; version: string };
   overrides?: PlanOverrides | undefined;
+  /** False to leave the commit's policy file unused. Defaults to true. */
+  usePolicy?: boolean | undefined;
+}
+
+/**
+ * The policy file for a package: the one next to its package.json, else the one at the
+ * repository root. The two are never merged.
+ */
+function policyFor(
+  inspection: RepoInspection,
+  pkg: PackageInfo,
+  apply: boolean,
+): PolicyUse | undefined {
+  const file = pkg.policy ?? inspection.rootPolicy;
+  if (!file) {
+    return undefined;
+  }
+  const use: PolicyUse = {
+    file: file.path,
+    applied: apply,
+    text: "text" in file ? file.text : undefined,
+    policy: { build: {}, acknowledge: [] },
+    problems: [],
+    used: [],
+    overridden: [],
+  };
+  if (!apply) {
+    return use;
+  }
+  if ("problem" in file) {
+    use.problems.push(file.problem);
+    return use;
+  }
+  const read = parsePolicy(file.text);
+  use.policy = read.policy;
+  use.problems = read.problems;
+  return use;
 }
 
 export type PlanResult = { ok: true; plan: BuildPlan } | { ok: false; reason: string };
@@ -187,9 +245,18 @@ function chooseNode(
   root: PackageInfo | undefined,
   overrides: PlanOverrides,
   warnings: string[],
+  policy?: PolicyUse | undefined,
 ): { major: number; source: string } {
+  const fromPolicy = policy?.policy.build.node;
   if (overrides.nodeMajor !== undefined) {
+    if (fromPolicy !== undefined) {
+      policy?.overridden.push("build.node");
+    }
     return { major: overrides.nodeMajor, source: "--node option" };
+  }
+  if (policy && fromPolicy !== undefined) {
+    policy.used.push("build.node");
+    return { major: fromPolicy, source: `${policy.file} in the source` };
   }
   if (inspection.workflow) {
     const fromWorkflow = nodeFromWorkflow(inspection.workflow, inspection.nodeVersionFiles);
@@ -374,7 +441,8 @@ export function planBuild(input: PlanInput): PlanResult {
     warnings.push("repository uses git submodules; they are cloned at their recorded commits");
   }
 
-  const node = chooseNode(inspection, pkg, root, overrides, warnings);
+  const policy = policyFor(inspection, pkg, input.usePolicy !== false);
+  const node = chooseNode(inspection, pkg, root, overrides, warnings, policy);
   const image = overrides.image ?? `node:${node.major}-bookworm`;
   const rootDir = root ? REPO_DIR : `${REPO_DIR}/${pkg.dir}`;
   const pkgDir = pkg.dir === "." ? REPO_DIR : `${REPO_DIR}/${pkg.dir}`;
@@ -440,9 +508,19 @@ export function planBuild(input: PlanInput): PlanResult {
 
   let build: Command | undefined;
   let buildSource: string;
+  const commandFromPolicy = policy?.policy.build.command;
   if (overrides.buildCommand) {
+    if (commandFromPolicy !== undefined) {
+      policy?.overridden.push("build.command");
+    }
     build = { argv: ["bash", "-lc", overrides.buildCommand], cwd: pkgDir };
     buildSource = "--build-command option";
+  } else if (policy && commandFromPolicy !== undefined) {
+    // The same shell and directory as --build-command. The commit could already run anything
+    // in this stage through its own build script, so the file adds nothing to what it can do.
+    policy.used.push("build.command");
+    build = { argv: ["bash", "-lc", commandFromPolicy], cwd: pkgDir };
+    buildSource = `${policy.file} in the source`;
   } else if (pkg.scripts?.build) {
     switch (manager.name) {
       case "pnpm":
@@ -537,6 +615,7 @@ export function planBuild(input: PlanInput): PlanResult {
       pack,
       packDir,
       warnings,
+      policy,
     },
   };
 }

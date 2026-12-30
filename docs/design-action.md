@@ -81,6 +81,9 @@ jobs:
         uses: ujjwalv01/releaseproof@<sha>
         with:
           create-issue: "false"
+          # The workflow file that publishes your package: a release built by any other
+          # workflow in the repository is then a critical finding.
+          workflow: .github/workflows/release.yml
       - if: always() && steps.check.outputs.highest-severity == 'critical'
         run: echo "Critical finding ($FINDINGS total)"
         env:

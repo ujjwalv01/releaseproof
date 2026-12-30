@@ -34,6 +34,11 @@ export interface VerificationSummaryPredicate {
   releaseproof_verdict: VerdictStatus;
   releaseproof_reportVersion: number;
   releaseproof_findings: Record<Severity, number>;
+  /**
+   * Differences that the policy file of the source acknowledged. They did not count against
+   * the verdict, so a PASSED summary with a number above zero is not byte for byte.
+   */
+  releaseproof_acknowledged: number;
   releaseproof_source?: { repository: string; commit: string; certifiedByProvenance: boolean };
 }
 
@@ -108,6 +113,7 @@ export function buildVerificationSummary(
       releaseproof_verdict: verdict.status,
       releaseproof_reportVersion: report.reportVersion,
       releaseproof_findings: verdict.counts,
+      releaseproof_acknowledged: verdict.acknowledged ?? 0,
       ...(source
         ? {
             releaseproof_source: {
