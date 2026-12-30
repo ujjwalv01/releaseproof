@@ -1,7 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { create, Header } from "tar";
+import { createSync, Header } from "tar";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -38,7 +38,7 @@ export async function packDirectory(dir: string, options: PackOptions = {}): Pro
   if (options.reverse) {
     files.reverse();
   }
-  const pack = create(
+  const chunks = createSync(
     {
       cwd: dir,
       gzip: options.gzip ?? true,
@@ -48,7 +48,7 @@ export async function packDirectory(dir: string, options: PackOptions = {}): Pro
     },
     files,
   );
-  return pack.concat();
+  return Buffer.concat([...chunks]);
 }
 
 export function packFixture(name: string, options?: PackOptions): Promise<Buffer> {

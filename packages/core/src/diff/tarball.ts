@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Parser, type ReadEntry } from "tar";
+import { entriesSync } from "tar";
 import { errorMessage } from "../errors.js";
 
 export interface TarballLimits {
@@ -85,6 +85,18 @@ interface RawEntry {
   entry: Omit<TarEntry, "path">;
 }
 
+/** tar's error for an archive that decompresses to more than the ratio it was given allows. */
+function isDecompressionLimit(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error as { tarCode?: unknown }).tarCode === "TAR_ABORT" &&
+    /max decompression ratio/i.test(error.message)
+  );
+}
+
+/** Header and padding blocks of one entry: what an entry adds to an archive besides its body. */
+const FRAMING_BYTES_PER_ENTRY = 2048;
+
 /**
  * Reads a (gzipped or plain) tarball from untrusted bytes into a path-keyed map.
  * Nothing is written to disk and no link is followed; limits stop runaway archives.
@@ -99,25 +111,29 @@ export function readTarball(
   let count = 0;
   let stopped = false;
 
-  const parser = new Parser({
-    strict: false,
-    onReadEntry(entry: ReadEntry) {
+  // A compressed archive is decompressed in one piece, so its size is capped before any entry
+  // is read: the bytes the limits allow, plus the blocks that frame that many entries.
+  const maxArchiveBytes =
+    limits.maxTotalBytes + limits.maxEntries * FRAMING_BYTES_PER_ENTRY + 1024 * 1024;
+  try {
+    const reader = entriesSync(bytes, {
+      strict: false,
+      maxDecompressionRatio: Math.ceil(maxArchiveBytes / Math.max(bytes.length, 1)),
+      onwarn(code: string, message: string) {
+        problems.push(`${code}: ${message}`);
+      },
+    });
+    for (const entry of reader) {
       count += 1;
-      if (stopped) {
-        entry.resume();
-        return;
-      }
       if (count > limits.maxEntries) {
         stopped = true;
         problems.push(`more than ${limits.maxEntries} entries; stopped reading`);
-        entry.resume();
-        return;
+        break;
       }
       const split = splitPath(entry.path);
       if ("problem" in split) {
         problems.push(split.problem);
-        entry.resume();
-        return;
+        continue;
       }
       const kind = kindOf(entry.type);
       if (kind === "other") {
@@ -130,44 +146,47 @@ export function readTarball(
       if (totalBytes > limits.maxTotalBytes) {
         stopped = true;
         problems.push(`unpacked size exceeds ${limits.maxTotalBytes} bytes; stopped reading`);
-        entry.resume();
-        return;
+        break;
       }
       const keep = kind === "file" && entry.size <= limits.maxFileBytesInMemory;
       const hash = createHash("sha256");
-      const chunks: Buffer[] = [];
-      entry.on("data", (chunk: Buffer) => {
+      const chunks: Uint8Array[] = [];
+      let read = 0;
+      for (const chunk of entry.body) {
+        read += chunk.length;
         hash.update(chunk);
         if (keep) {
           chunks.push(chunk);
         }
+      }
+      if (read !== entry.size) {
+        // The archive ends inside this entry. Half a file is not a file: it is reported and
+        // left out, so it can never compare as equal to anything.
+        problems.push(`"${entry.path}" is cut short: ${read} of ${entry.size} bytes`);
+        continue;
+      }
+      raw.push({
+        segments: split.segments,
+        entry: {
+          rawPath: entry.path,
+          kind,
+          size: entry.size,
+          mode: entry.mode === undefined ? undefined : entry.mode & 0o777,
+          sha256: kind === "file" ? hash.digest("hex") : undefined,
+          content: keep ? Buffer.concat(chunks) : undefined,
+          linkTarget: entry.linkpath,
+        },
       });
-      entry.on("end", () => {
-        raw.push({
-          segments: split.segments,
-          entry: {
-            rawPath: entry.path,
-            kind,
-            size: entry.size,
-            mode: entry.mode === undefined ? undefined : entry.mode & 0o777,
-            sha256: kind === "file" ? hash.digest("hex") : undefined,
-            content: keep ? Buffer.concat(chunks) : undefined,
-            linkTarget: entry.linkpath,
-          },
-        });
-      });
-    },
-  });
-  parser.on("warn", (code: string, message: string) => {
-    problems.push(`${code}: ${message}`);
-  });
-  parser.on("error", (error: unknown) => {
-    problems.push(`unreadable archive: ${errorMessage(error)}`);
-  });
-  try {
-    parser.end(bytes);
+    }
   } catch (error) {
-    problems.push(`unreadable archive: ${errorMessage(error)}`);
+    if (isDecompressionLimit(error)) {
+      stopped = true;
+      problems.push(
+        `the decompressed archive is larger than ${maxArchiveBytes} bytes; stopped reading`,
+      );
+    } else {
+      problems.push(`unreadable archive: ${errorMessage(error)}`);
+    }
   }
 
   if (raw.length === 0 && problems.length === 0) {

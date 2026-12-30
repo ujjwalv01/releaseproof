@@ -8,7 +8,7 @@ catalog:
   diff: ^9.0.0
   execa: ^10.1.1
   sigstore: ^5.0.0
-  tar: ^7.5.22
+  tar: ^8.2.3
 
 # Dependency install scripts are blocked unless listed here.
 # esbuild's postinstall only optimizes binary lookup; it works without it.
