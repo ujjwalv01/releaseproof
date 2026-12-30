@@ -195,7 +195,9 @@ export function main(argv, env, io) {
         readJson(io, path.join(target, `report-${check.id}.json`)),
       ),
     );
-    io.summary(renderTable(results));
+    const table = renderTable(results);
+    io.summary(table);
+    io.log(table);
     return 0;
   }
   io.log("::error::usage: batch-check.mjs plan | record <file> | summary <dir>");

@@ -161,6 +161,8 @@ describe("main", () => {
     expect(main(["summary", "out"], { CHECKS: plan.seen.outputs.checks }, end)).toBe(0);
     expect(end.seen.summary).toContain("matches source: **1**");
     expect(end.seen.summary).toContain("could not verify: **1**");
+    // The log shows the same table.
+    expect(end.seen.logs).toEqual([end.seen.summary]);
   });
 
   it("fails without a matrix on a bad list and on an unknown command", () => {
