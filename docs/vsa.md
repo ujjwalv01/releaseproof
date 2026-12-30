@@ -31,12 +31,12 @@ written it. See [Signing it](#signing-it-in-github-actions).
   "predicate": {
     "verifier": {
       "id": "https://github.com/ujjwalv01/releaseproof",
-      "version": { "releaseproof": "0.3.0" }
+      "version": { "releaseproof": "0.4.0" }
     },
     "timeVerified": "2026-12-29T00:10:52Z",
     "resourceUri": "pkg:npm/acme-widgets@1.2.3",
     "policy": {
-      "uri": "https://github.com/ujjwalv01/releaseproof/blob/v0.3.0/docs/rules.md"
+      "uri": "https://github.com/ujjwalv01/releaseproof/blob/v0.4.0/docs/rules.md"
     },
     "inputAttestations": [
       {
@@ -120,7 +120,7 @@ jobs:
       digest: ${{ steps.check.outputs.vsa-subject-digest }}
       predicate: ${{ steps.check.outputs.vsa-predicate }}
     steps:
-      - uses: ujjwalv01/releaseproof@<tag> # a release newer than v0.3.0; it has the vsa outputs
+      - uses: ujjwalv01/releaseproof@v0.4.0 # or pin the commit SHA of the tag
         id: check
         with:
           package: acme-widgets
