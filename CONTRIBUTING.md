@@ -215,6 +215,12 @@ restricts `pull_request_target`, so the workflows use `workflow_run`); for a fir
 contributor that run waits for the workflow approval like CI does. The logic is in
 `.github/scripts/automerge.mjs`.
 
+## Releasing (maintainers)
+
+Releases are staged with provenance, checked by releaseproof itself and approved with 2FA.
+The steps, the token they need and what to do with a version that is stuck are in
+[RELEASING.md](RELEASING.md).
+
 ## The website
 
 The [website](https://ujjwalv01.github.io/releaseproof/) is built from the Markdown you
