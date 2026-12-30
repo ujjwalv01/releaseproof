@@ -99,6 +99,25 @@ describe("buildVerdict", () => {
     ]);
   });
 
+  it("names the missing --commit when --repo was given without one", async () => {
+    const provenance = verifiedProvenance({
+      status: "missing",
+      problems: ["no attestations"],
+      source: undefined,
+    });
+    const verdict = buildVerdict(
+      await inputFor("clean", null, {
+        provenance,
+        source: undefined,
+        expectations: { repository: "https://github.com/ujjwalv01/releaseproof" },
+      }),
+    );
+    expect(verdict.status).toBe("could-not-verify");
+    expect(verdict.summary).toBe(
+      "COULD NOT VERIFY: no source to rebuild from: provenance is missing (no attestations) and --repo was given but no --commit; add --commit <sha> to rebuild from that repository",
+    );
+  });
+
   it("cannot verify when the rebuild failed or the release is unreadable", async () => {
     const failed = buildVerdict(
       await inputFor("clean", null, {
