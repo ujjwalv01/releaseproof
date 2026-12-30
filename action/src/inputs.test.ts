@@ -133,6 +133,7 @@ describe("parseInputs", () => {
       [{ workflow: ".github/workflows/../../x.yml" }, /Input "workflow" must be the path/],
       [{ ref: "main" }, /Input "ref" must be a full ref or a pattern for one/],
       [{ ref: "refs/heads/a..b" }, /Input "ref" must be a full ref or a pattern for one/],
+      [{ rebuild: "no" }, /Input "rebuild" must be true or false, got "no"/],
       [{ "report-path": "../escape.json" }, /relative path inside the workspace/],
       [{ "report-path": "/tmp/x.json" }, /relative path inside the workspace/],
       [{ "badge-path": "../escape.json" }, /"badge-path" must be a relative path/],
@@ -188,6 +189,50 @@ describe("parseInputs with a stage id", () => {
     const empty = parseInputs(inputs({ workflow: "  ", ref: "" }), context());
     expect(empty.workflow).toBeUndefined();
     expect(empty.ref).toBeUndefined();
+  });
+
+  it.each([
+    ["false", false],
+    [" False ", false],
+    ["true", true],
+    ["TRUE", true],
+    ["", true],
+  ])("parses rebuild input %j to %j", (rebuild, expected) => {
+    const parsed = parseInputs(inputs({ rebuild }), context());
+    expect(parsed.rebuild).toBe(expected);
+  });
+
+  it.each([
+    [
+      { node: "22" },
+      'Input "rebuild" is false, so "node" must be empty: that input only configures the rebuild',
+    ],
+    [{ image: "node:22-bookworm" }, '"image" must be empty'],
+    [{ "build-command": "npm run build" }, '"build-command" must be empty'],
+    [{ memory: "6g" }, '"memory" must be empty'],
+    [
+      { node: "22", memory: "6g" },
+      'Input "rebuild" is false, so "node", "memory" must be empty: those inputs only configure the rebuild',
+    ],
+  ])("refuses rebuild: false together with %j", (extra, message) => {
+    expect(() => parseInputs(inputs({ rebuild: "false", ...extra }), context())).toThrow(message);
+    expect(() => parseInputs(inputs({ rebuild: "false", ...extra }), context())).toThrow(ToolError);
+    // The same inputs are fine when the rebuild runs.
+    expect(parseInputs(inputs({ rebuild: "true", ...extra }), context()).rebuild).toBe(true);
+  });
+
+  it("accepts rebuild: false with the inputs that do not configure the rebuild", () => {
+    const parsed = parseInputs(
+      inputs({
+        rebuild: "false",
+        repo: "https://github.com/ujjwalv01/releaseproof",
+        commit: sha,
+        "fail-on": "never",
+        "badge-path": "badge.json",
+      }),
+      context(),
+    );
+    expect(parsed).toMatchObject({ rebuild: false, failOn: "never", commit: sha });
   });
 
   it("does not use a private root as a stage cross-check", () => {

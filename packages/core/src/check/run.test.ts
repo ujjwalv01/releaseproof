@@ -397,6 +397,129 @@ describe("runCheck with --workflow and --ref (#241)", () => {
   });
 });
 
+describe("runCheck with rebuild: false (--no-rebuild, #245)", () => {
+  const spec = "@releaseproof/fixture@1.0.0";
+  /** Stands in for a machine without Docker: any attempt to rebuild blows up. */
+  const noDocker = () => {
+    const rebuildPackage = vi.fn(async () => {
+      throw new ToolError("docker was not found on PATH");
+    });
+    return rebuildPackage as unknown as CheckDeps["rebuildPackage"] & typeof rebuildPackage;
+  };
+
+  it("verifies provenance, runs the rules and never starts a rebuild", async () => {
+    const rebuildPackage = noDocker();
+    const log = vi.fn();
+    const report = await runCheck(
+      { spec, rebuild: false, log },
+      { ...depsFor({ release: "clean" }), rebuildPackage },
+    );
+
+    expect(rebuildPackage).not.toHaveBeenCalled();
+    expect(report.provenance.status).toBe("verified");
+    expect(report.source).toMatchObject({ repository: FIXTURE_REPOSITORY, verified: true });
+    expect(report.rebuild).toEqual({ status: "skipped", stages: [], durationMs: 0 });
+    expect(report.diff).toBeUndefined();
+    expect(report.verdict).toMatchObject({
+      status: "could-not-verify",
+      exitCode: 2,
+      summary:
+        "COULD NOT VERIFY: the rebuild was skipped (--no-rebuild): provenance is verified, and the files were not compared with the source",
+      findings: [],
+    });
+    expect(log.mock.calls.map((call) => call[0])).toContain("not rebuilding: --no-rebuild");
+  });
+
+  it("fails on the same machine without the option, so the option is what avoids Docker", async () => {
+    const rebuildPackage = noDocker();
+    await expect(
+      runCheck({ spec }, { ...depsFor({ release: "clean" }), rebuildPackage }),
+    ).rejects.toThrow(/docker was not found/);
+    expect(rebuildPackage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["clean", "attacked-postinstall"])(
+    "never ends as a match or as exit code 0: %s",
+    async (release) => {
+      for (const provenance of [undefined, missing]) {
+        const report = await runCheck(
+          { spec, rebuild: false, repository: FIXTURE_REPOSITORY, commit: "a".repeat(40) },
+          { ...depsFor({ release, provenance }), rebuildPackage: noDocker() },
+        );
+        expect(report.verdict.status).toBe("could-not-verify");
+        expect(report.verdict.exitCode).toBe(2);
+        expect(report.rebuild?.status).toBe("skipped");
+        expect(report.diff).toBeUndefined();
+      }
+    },
+  );
+
+  it("still reports a critical provenance finding, with exit code 2", async () => {
+    const report = await runCheck(
+      { spec, rebuild: false, repository: "https://github.com/someone/else" },
+      { ...depsFor({ release: "clean" }), rebuildPackage: noDocker() },
+    );
+    const critical = report.verdict.findings.filter((finding) => finding.severity === "critical");
+    expect(critical.map((finding) => finding.id)).toEqual(["provenance-repository-unexpected"]);
+    expect(report.verdict.counts.critical).toBe(1);
+    expect(report.verdict.exitCode).toBe(2);
+    expect(report.verdict.reasons.at(-1)).toBe(
+      "1 finding(s) need attention regardless: provenance-repository-unexpected",
+    );
+  });
+
+  it("still runs the rules that only need the release tarball", async () => {
+    const withRebuild = await runCheck({ spec }, depsFor({ release: "attacked-postinstall" }));
+    const without = await runCheck(
+      { spec, rebuild: false },
+      { ...depsFor({ release: "attacked-postinstall" }), rebuildPackage: noDocker() },
+    );
+    const ids = without.verdict.findings.map((finding) => finding.id);
+    expect(ids).toContain("install-script-present");
+    // What a comparison would have found is not claimed without one.
+    expect(withRebuild.verdict.findings.map((finding) => finding.id)).toContain("file-added");
+    expect(ids).not.toContain("file-added");
+    expect(ids).not.toContain("install-script-added");
+  });
+
+  it("says what the provenance is when it is not verified", async () => {
+    const report = await runCheck(
+      { spec, rebuild: false },
+      { ...depsFor({ release: "clean", provenance: missing }), rebuildPackage: noDocker() },
+    );
+    expect(report.source).toBeUndefined();
+    expect(report.verdict.summary).toBe(
+      "COULD NOT VERIFY: the rebuild was skipped (--no-rebuild): provenance is missing, and the files were not compared with the source",
+    );
+  });
+
+  it("still looks a staged version's provenance up in Rekor", async () => {
+    const deps = { ...depsFor({ release: "clean", provenance: missing }) };
+    const findRekorProvenance = vi.fn(deps.findRekorProvenance);
+    const report = await runCheck(
+      {
+        stageId: "123e4567-e89b-12d3-a456-426614174000",
+        repository: FIXTURE_REPOSITORY,
+        rebuild: false,
+      },
+      { ...deps, findRekorProvenance, rebuildPackage: noDocker() },
+    );
+    expect(findRekorProvenance).toHaveBeenCalledTimes(1);
+    expect(report.package.origin).toBe("staged");
+    expect(report.verdict.exitCode).toBe(2);
+  });
+
+  it("keeps the usual check when rebuild is true or left out", async () => {
+    for (const rebuild of [true, undefined]) {
+      const deps = depsFor({ release: "clean" });
+      const report = await runCheck({ spec, rebuild }, deps);
+      expect(deps.calls.rebuild).toHaveLength(1);
+      expect(report.verdict.status).toBe("matches-source");
+      expect(report.rebuild?.status).toBe("ok");
+    }
+  });
+});
+
 describe("runCheck with a staged version", () => {
   const stageId = "123e4567-e89b-12d3-a456-426614174000";
 

@@ -515,9 +515,4 @@ figcaption {
   code[id] {
     white-space: normal;
   }
-
-  /* Too small to read at this width; the same report follows as text. */
-  .terminal {
-    display: none;
-  }
 }

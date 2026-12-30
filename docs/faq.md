@@ -171,6 +171,51 @@ anything out. The design and the reasons behind each choice are in
 
 ---
 
+## Can I run a check without Docker (`--no-rebuild`)?
+
+Partly. `--no-rebuild` leaves out the two steps that need Docker, the rebuild and the
+comparison, and does everything else:
+
+```bash
+npx releaseproof check sigstore@5.0.0 --no-rebuild
+```
+
+- The tarball and its attestations are fetched and the provenance is verified against the
+  Sigstore trust root, as usual. For a staged version the Rekor lookup still runs.
+- The rules that only need the release tarball and the provenance still run: an install
+  script, native code, unexpected files such as `.github/` or `.npmrc`, a provenance that names
+  another repository than `--repo`. See [docs/rules.md](rules.md).
+- Nothing is compared with the source. The rules that need the rebuilt tarball (a changed or
+  added file, an added install script, a changed dependency) cannot fire.
+- The verdict is therefore always `COULD NOT VERIFY`, exit code `2`, whatever the provenance
+  says. The report shows `Rebuild      not run (--no-rebuild)`, and the JSON report has
+  `rebuild.status: "skipped"`, so a script cannot mistake the run for a match.
+- `docker` is never called, so it works on a machine that has none.
+
+Use it for a first look (does this version have verified provenance, from which repository
+and workflow, and does anything stand out), or where Docker is not available, such as macOS
+runners. It does not replace the check: a tampered file in a release with valid provenance is
+only found by rebuilding.
+
+`--image`, `--node`, `--build-command`, `--memory` and `--keep-volume` only configure the
+rebuild; together with `--no-rebuild` they are a usage error.
+
+In the GitHub Action the input is `rebuild: "false"`. The verdict is then always
+`could-not-verify`, so with the default `fail-on: non-zero` the job always fails. Set
+`fail-on: never` and decide on the outputs:
+
+```yaml
+- uses: ujjwalv01/releaseproof@<tag> # a release newer than v0.3.0; it has the rebuild input
+  id: releaseproof
+  with:
+    rebuild: "false"
+    fail-on: never
+- if: contains(fromJSON('["critical", "high"]'), steps.releaseproof.outputs.highest-severity)
+  run: exit 1
+```
+
+---
+
 ## Why is "could not verify" never "safe"?
 
 `COULD NOT VERIFY` means releaseproof was **unable to complete the verification**, not that

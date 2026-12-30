@@ -318,6 +318,74 @@ describe("runCheckCommand with --workflow and --ref", () => {
   });
 });
 
+describe("runCheckCommand with --no-rebuild", () => {
+  it("passes rebuild: false on, and leaves it alone otherwise", async () => {
+    const runCheck = vi.fn(async (_options: CheckOptions) => fakeReport(2));
+    await runCheckCommand("x@1.0.0", { rebuild: false }, io().io, { runCheck });
+    await runCheckCommand("x@1.0.0", { rebuild: true }, io().io, { runCheck });
+    await runCheckCommand("x@1.0.0", {}, io().io, { runCheck });
+    expect(runCheck.mock.calls.map((call) => call[0].rebuild)).toEqual([false, true, undefined]);
+  });
+
+  it.each([
+    [{ image: "node:22-bookworm" }, "--image"],
+    [{ node: "22" }, "--node"],
+    [{ buildCommand: "npm run build" }, "--build-command"],
+    [{ memory: "6g" }, "--memory"],
+    [{ keepVolume: true }, "--keep-volume"],
+  ])("is a usage error together with %j", async (extra, flag) => {
+    const runCheck = vi.fn(async (_options: CheckOptions) => fakeReport(0));
+    const { out, err, io: streams } = io();
+    const code = await runCheckCommand("x@1.0.0", { rebuild: false, ...extra }, streams, {
+      runCheck,
+    });
+    expect(code).toBe(2);
+    expect(err.join("")).toBe(
+      `error: --no-rebuild cannot be combined with ${flag}: that option only configures the rebuild\n`,
+    );
+    expect(out).toEqual([]);
+    expect(runCheck).not.toHaveBeenCalled();
+  });
+
+  it("names every rebuild option that was given, and answers in JSON when asked to", async () => {
+    const runCheck = vi.fn(async (_options: CheckOptions) => fakeReport(0));
+    const { out, err, io: streams } = io();
+    const code = await runCheckCommand(
+      "x@1.0.0",
+      { rebuild: false, image: "node:22-bookworm", memory: "6g", keepVolume: true, json: true },
+      streams,
+      { runCheck },
+    );
+    const message =
+      "--no-rebuild cannot be combined with --image, --memory, --keep-volume: those options only configure the rebuild";
+    expect(code).toBe(2);
+    expect(err.join("")).toBe(`error: ${message}\n`);
+    expect(JSON.parse(out.join(""))).toEqual({ error: { message } });
+    expect(runCheck).not.toHaveBeenCalled();
+  });
+
+  it("accepts the rebuild options when the rebuild runs, and the others with --no-rebuild", async () => {
+    const runCheck = vi.fn(async (_options: CheckOptions) => fakeReport(2));
+    expect(
+      await runCheckCommand(
+        "x@1.0.0",
+        { image: "node:22-bookworm", node: "22", memory: "6g", keepVolume: true },
+        io().io,
+        { runCheck },
+      ),
+    ).toBe(2);
+    expect(
+      await runCheckCommand(
+        "x@1.0.0",
+        { rebuild: false, repo: "https://github.com/o/r", commit: "a".repeat(40), offline: true },
+        io().io,
+        { runCheck },
+      ),
+    ).toBe(2);
+    expect(runCheck).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("runCheckCommand with --token", () => {
   const warning =
     "warning: --token is visible in shell history and process lists; prefer npm login (.npmrc), or NPM_TOKEN for registry.npmjs.org\n";

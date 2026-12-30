@@ -65,6 +65,12 @@ export interface CheckOptions {
   rekor?: boolean | undefined;
   tufCachePath?: string | undefined;
   keepVolume?: boolean | undefined;
+  /**
+   * False skips the rebuild and the comparison (`--no-rebuild`): provenance and the rules that
+   * need no rebuild are still checked, Docker is never started, and the verdict is always
+   * could-not-verify. Defaults to true.
+   */
+  rebuild?: boolean | undefined;
   toolVersion?: string | undefined;
   timeouts?: Partial<StageTimeouts> | undefined;
   memory?: string | undefined;
@@ -93,7 +99,8 @@ const defaultDeps: CheckDeps = {
 };
 
 export interface RebuildReport {
-  status: "ok" | "failed";
+  /** "skipped" when the caller asked for no rebuild; then there are no stages and no plan. */
+  status: "ok" | "failed" | "skipped";
   failure?: string | undefined;
   image?: string | undefined;
   imageDigest?: string | undefined;
@@ -286,6 +293,9 @@ function localProvenance(): ProvenanceResult {
  * The whole check: fetch, verify provenance, rebuild from the source, diff, decide.
  * Throws ToolError only for environment problems (registry unreachable, bad options,
  * Docker missing); everything about the package itself ends up in the verdict.
+ *
+ * With `rebuild: false` the rebuild and the diff are left out and nothing touches Docker.
+ * Nothing was compared then, so that run can never end as a match.
  */
 export async function runCheck(
   options: CheckOptions,
@@ -395,7 +405,10 @@ export async function runCheck(
   let rebuilt: TarballContents | undefined;
   let diff: DiffResult | undefined;
   let rebuildDurationMs = 0;
-  if (source) {
+  const skipRebuild = options.rebuild === false;
+  if (skipRebuild) {
+    log("not rebuilding: --no-rebuild");
+  } else if (source) {
     log(`rebuilding from ${source.repository}@${source.commit.slice(0, 7)}`);
     const rebuildStarted = Date.now();
     rebuild = await deps.rebuildPackage(
@@ -435,6 +448,7 @@ export async function runCheck(
     release,
     rebuilt,
     diff,
+    rebuildSkipped: skipRebuild,
     expectations: {
       repository: options.repository,
       workflow: expectedWorkflow,
@@ -457,7 +471,11 @@ export async function runCheck(
     },
     provenance,
     source,
-    rebuild: rebuild ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume) : undefined,
+    rebuild: skipRebuild
+      ? { status: "skipped", stages: [], durationMs: 0 }
+      : rebuild
+        ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume)
+        : undefined,
     diff: diff ? diffReport(diff) : undefined,
     verdict,
     durationMs: Date.now() - started,

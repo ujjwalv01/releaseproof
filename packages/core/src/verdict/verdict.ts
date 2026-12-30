@@ -36,6 +36,11 @@ export interface VerdictInput {
   release: TarballContents;
   rebuilt: TarballContents | undefined;
   diff: DiffResult | undefined;
+  /**
+   * The caller asked for no rebuild (`--no-rebuild`). Nothing was compared, so the verdict is
+   * could-not-verify whatever the provenance says.
+   */
+  rebuildSkipped?: boolean | undefined;
   expectations: Expectations;
 }
 
@@ -73,7 +78,11 @@ export function buildVerdict(input: VerdictInput): Verdict {
   if (release.entries.size === 0) {
     reasons.push(`the release tarball could not be read: ${release.problems.join("; ")}`);
   }
-  if (!source) {
+  if (input.rebuildSkipped) {
+    reasons.push(
+      `the rebuild was skipped (--no-rebuild): provenance is ${provenance.status}, and the files were not compared with the source`,
+    );
+  } else if (!source) {
     reasons.push(
       `no source to rebuild from: provenance is ${provenance.status}${provenance.problems.length > 0 ? ` (${provenance.problems.join("; ")})` : ""} and no --repo/--commit was given`,
     );

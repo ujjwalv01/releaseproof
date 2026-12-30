@@ -57,6 +57,10 @@ export function createProgram(): Command {
       "--no-rekor",
       "skip looking up a staged version's provenance in the Rekor transparency log (the lookup sends Rekor the tarball's SHA-512)",
     )
+    .option(
+      "--no-rebuild",
+      "skip the rebuild: verify provenance and run the rules that need no rebuild, without Docker; the verdict is then always COULD NOT VERIFY (exit code 2)",
+    )
     .option("--keep-volume", "keep the Docker volume after the run, for debugging")
     .option("--json", "print the full report as JSON (alias for --format json)")
     .option(

@@ -22,6 +22,10 @@ inputs:
     description: Look up a staged version's provenance in the Rekor transparency log (sends the tarball SHA-512 to Rekor). Only has effect with stage.
     required: false
     default: "true"
+  rebuild:
+    description: '"false" skips the rebuild: provenance is verified and the rules that need no rebuild run, without Docker. Nothing is compared with the source, so the verdict is always could-not-verify (exit code 2); with the default fail-on the job then always fails, so set fail-on to never and decide on the highest-severity output. The node, image, build-command and memory inputs must be empty.'
+    required: false
+    default: "true"
   repo:
     description: Repository the release must have been built from. Any other repository is a critical finding.
     required: false

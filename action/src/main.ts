@@ -135,6 +135,7 @@ export async function runAction(io: ActionIo): Promise<void> {
       stageId: inputs.stageId,
       tarballPath: inputs.tarballPath,
       rekor: inputs.rekor,
+      rebuild: inputs.rebuild,
       // The registry input has a default, so it is always set; a tarball check asks none.
       registry: inputs.tarballPath ? undefined : inputs.registry,
       repository: inputs.repository,

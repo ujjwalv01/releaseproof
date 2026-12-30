@@ -32,6 +32,8 @@ export interface CheckCommandOptions {
   /** False with --no-rekor. */
   rekor?: boolean | undefined;
   keepVolume?: boolean | undefined;
+  /** False with --no-rebuild. */
+  rebuild?: boolean | undefined;
   json?: boolean | undefined;
   format?: string | undefined;
   report?: string | undefined;
@@ -85,6 +87,28 @@ function parsePatchLines(value: string | undefined): number | undefined {
     );
   }
   return count;
+}
+
+/**
+ * With --no-rebuild, an option that only configures the rebuild can do nothing. That is a
+ * mistake in the command line, not something to ignore silently.
+ */
+function rejectRebuildOptions(options: CheckCommandOptions): void {
+  if (options.rebuild !== false) {
+    return;
+  }
+  const given = [
+    options.image !== undefined ? "--image" : "",
+    options.node !== undefined ? "--node" : "",
+    options.buildCommand !== undefined ? "--build-command" : "",
+    options.memory !== undefined ? "--memory" : "",
+    options.keepVolume ? "--keep-volume" : "",
+  ].filter((flag) => flag !== "");
+  if (given.length > 0) {
+    throw new ToolError(
+      `--no-rebuild cannot be combined with ${given.join(", ")}: ${given.length === 1 ? "that option only configures" : "those options only configure"} the rebuild`,
+    );
+  }
 }
 
 /**
@@ -177,6 +201,7 @@ export async function runCheckCommand(
     );
   }
   try {
+    rejectRebuildOptions(options);
     const maxPatchLines = parsePatchLines(options.patchLines);
     const format = resolveFormat(options);
     const tarballPath = validateTarballOption(options);
@@ -199,6 +224,7 @@ export async function runCheckCommand(
       offline: options.offline,
       rekor: options.rekor,
       keepVolume: options.keepVolume,
+      rebuild: options.rebuild,
       log: options.quiet ? undefined : (line) => io.stderr(`… ${line}\n`),
     });
     const jsonReport =

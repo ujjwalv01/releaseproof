@@ -10,7 +10,7 @@ the same inputs always produce the same findings.
 | --- | --- | --- |
 | `MATCHES SOURCE` | 0 | Rebuilt from the source, every file byte-identical after normalization, and no `critical` or `high` finding. Lower-severity notes can still be present and are listed. |
 | `DIFFERS FROM SOURCE` | 1 | Any file differs (changed, missing or added), or any `critical`/`high` finding, even when the files match (for example a forged provenance claim). |
-| `COULD NOT VERIFY` | 2 | No source to rebuild from (no verified provenance and no `--repo`/`--commit`), the rebuild failed, or a tarball could not be read. Never read this as "safe"; findings that need attention are still listed. |
+| `COULD NOT VERIFY` | 2 | No source to rebuild from (no verified provenance and no `--repo`/`--commit`), the rebuild failed, the rebuild was skipped with `--no-rebuild`, or a tarball could not be read. Never read this as "safe"; findings that need attention are still listed. |
 
 The same statuses, findings and exit codes appear in the machine-readable report; see
 [json-report.md](./json-report.md).

@@ -141,4 +141,47 @@ describe("buildVerdict", () => {
       "medium:provenance-missing",
     ]);
   });
+  describe("when the rebuild was skipped on request (--no-rebuild)", () => {
+    it("cannot verify, and says what the provenance is", async () => {
+      const verdict = buildVerdict(await inputFor("clean", null, { rebuildSkipped: true }));
+      expect(verdict.status).toBe("could-not-verify");
+      expect(verdict.exitCode).toBe(2);
+      expect(verdict.reasons).toEqual([
+        "the rebuild was skipped (--no-rebuild): provenance is verified, and the files were not compared with the source",
+      ]);
+    });
+
+    it("cannot verify even if a matching rebuild and diff are handed in", async () => {
+      const verdict = buildVerdict(await inputFor("clean", "clean", { rebuildSkipped: true }));
+      expect(verdict.status).toBe("could-not-verify");
+      expect(verdict.exitCode).toBe(2);
+      expect(verdict.summary).toMatch(/^COULD NOT VERIFY: the rebuild was skipped/);
+    });
+
+    it("lists blocking findings as needing attention regardless", async () => {
+      const verdict = buildVerdict(
+        await inputFor("clean", null, {
+          rebuildSkipped: true,
+          expectations: { repository: "https://github.com/someone/else" },
+        }),
+      );
+      expect(verdict.exitCode).toBe(2);
+      expect(verdict.reasons).toEqual([
+        "the rebuild was skipped (--no-rebuild): provenance is verified, and the files were not compared with the source",
+        "1 finding(s) need attention regardless: provenance-repository-unexpected",
+      ]);
+    });
+
+    it("puts an unreadable release tarball first", async () => {
+      const input = await inputFor("clean", null, { rebuildSkipped: true });
+      const verdict = buildVerdict({
+        ...input,
+        release: { ...input.release, entries: new Map(), problems: ["not a gzip archive"] },
+      });
+      expect(verdict.summary).toBe(
+        "COULD NOT VERIFY: the release tarball could not be read: not a gzip archive",
+      );
+      expect(verdict.reasons[1]).toMatch(/^the rebuild was skipped/);
+    });
+  });
 });

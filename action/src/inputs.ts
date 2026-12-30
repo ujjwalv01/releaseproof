@@ -20,6 +20,8 @@ export interface ActionInputs {
   /** Path of a tarball inside the workspace to check instead of a registry version. */
   tarballPath: string | undefined;
   rekor: boolean;
+  /** False skips the rebuild: provenance and rules only, no Docker, never a match. */
+  rebuild: boolean;
   repository: string | undefined;
   commit: string | undefined;
   /** Workflow file the release must have been built by. */
@@ -95,6 +97,21 @@ export function parseInputs(getInput: GetInput, context: ActionContext): ActionI
   const rekorInput = getInput("rekor").trim().toLowerCase() || "true";
   if (!["true", "false"].includes(rekorInput)) {
     throw new ToolError(`Input "rekor" must be true or false, got "${rekorInput}"`);
+  }
+  const rebuildInput = getInput("rebuild").trim().toLowerCase() || "true";
+  if (!["true", "false"].includes(rebuildInput)) {
+    throw new ToolError(`Input "rebuild" must be true or false, got "${rebuildInput}"`);
+  }
+  if (rebuildInput === "false") {
+    // An input that only configures the rebuild can do nothing here: a mistake, not a no-op.
+    const given = ["node", "image", "build-command", "memory"].filter(
+      (name) => getInput(name).trim() !== "",
+    );
+    if (given.length > 0) {
+      throw new ToolError(
+        `Input "rebuild" is false, so ${given.map((name) => `"${name}"`).join(", ")} must be empty: ${given.length === 1 ? "that input only configures" : "those inputs only configure"} the rebuild`,
+      );
+    }
   }
   const tarballInput = getInput("tarball").trim();
   if (tarballInput) {
@@ -194,6 +211,7 @@ export function parseInputs(getInput: GetInput, context: ActionContext): ActionI
     stageId: stageInput || undefined,
     tarballPath: tarballInput ? path.join(context.workspace, tarballInput) : undefined,
     rekor: rekorInput === "true",
+    rebuild: rebuildInput === "true",
     repository: repoInput || undefined,
     commit: commitInput || undefined,
     workflow,
