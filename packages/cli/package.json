@@ -28,7 +28,7 @@
     "diff": "catalog:",
     "execa": "catalog:",
     "sigstore": "catalog:",
-    "tar": "catalog:"
+    "tar": "8.0.4"
   },
   "devDependencies": {
     "@releaseproof/core": "workspace:*",
