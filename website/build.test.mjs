@@ -152,6 +152,19 @@ describe("PAGES", () => {
     const outputs = PAGES.map((page) => page.output);
     expect(new Set(outputs).size).toBe(outputs.length);
   });
+
+  it("has every page the npm package's README links to", () => {
+    // That README ships inside the package and is frozen with each version, so a page it
+    // names must not be renamed away without a look at packages/cli/README.md.
+    const readme = readFileSync(path.join(ROOT, "packages/cli/README.md"), "utf8");
+    const linked = [...readme.matchAll(/\]\(([^)\s]+)\)/g)]
+      .map((match) => match[1])
+      .filter((url) => url.startsWith(SITE_URL))
+      .map((url) => url.slice(SITE_URL.length).split("#")[0] || "index.html");
+    expect(linked.length).toBeGreaterThan(3);
+    const outputs = PAGES.map((page) => page.output);
+    expect(linked.filter((output) => !outputs.includes(output))).toEqual([]);
+  });
 });
 
 describe("build", () => {

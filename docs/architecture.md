@@ -152,6 +152,10 @@ and its options. `runCheckCommand` in
 `runCheck`, writes progress to stderr and the report to stdout, and returns the verdict's exit
 code. [`packages/cli/tsup.config.ts`](../packages/cli/tsup.config.ts) bundles core into the CLI.
 
+[`packages/cli/README.md`](../packages/cli/README.md) is the page that npmjs.com shows for the
+package. It ships inside the tarball and stays as it is for that version, so it is short and
+uses absolute links only; a test next to it keeps it so.
+
 ## The GitHub Action
 
 `action.yml` at the repository root declares the inputs and outputs and runs
