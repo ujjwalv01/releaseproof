@@ -7,14 +7,6 @@
 -->
 <title id="title">A release with an added install script: DIFFERS FROM SOURCE</title>
 <desc id="desc">The findings releaseproof reports for a test package whose release has a postinstall script that its source does not have. Findings: 2 (1 critical, 1 high). CRITICAL install-script-added: install script added: &quot;postinstall&quot;. The release runs &quot;node lib/setup.js&quot; on install; the source at this commit has no &quot;postinstall&quot; script. This is how malicious releases execute code on every install. File: package.json. HIGH file-added: 1 file not produced by the source. These files are in the release but a clean build of the source does not produce them. File: lib/setup.js. Verdict: DIFFERS FROM SOURCE, exit code 1.</desc>
-<style>
-/* The stamp lands once, shortly after the picture loads. Without this rule, or for a reader
-   who asked for less motion, the stamp is simply there. */
-@media (prefers-reduced-motion: no-preference) {
-  .stamp { transform-box: fill-box; transform-origin: center; animation: land 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) 0.6s both; }
-  @keyframes land { from { opacity: 0; transform: scale(1.6); } to { opacity: 1; transform: scale(1); } }
-}
-</style>
 <defs>
 <filter id="lift" x="-5%" y="-5%" width="110%" height="115%">
 <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#2f2219" flood-opacity="0.22"/>
@@ -26,13 +18,11 @@
 <text x="96" y="118" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="3" fill="#6c5847">A TEST PACKAGE FROM THIS REPOSITORY'S FIXTURES</text>
 <text x="96" y="188" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="54" font-weight="700" fill="#2f2219">An added install script</text>
 <text x="96" y="262" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="29" fill="#6c5847">The release runs a script on every install. Its source has no such script.</text>
-<g class="stamp">
 <g transform="rotate(-5 1220 142)" fill="none" stroke="#a8291c">
 <rect x="938" y="76" width="564" height="132" rx="14" stroke-width="6"/>
 <rect x="949" y="87" width="542" height="110" rx="7" stroke-width="2"/>
 <text x="1220" y="148" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="38" font-weight="700" fill="#a8291c" stroke="none" textLength="486" lengthAdjust="spacingAndGlyphs">DIFFERS FROM SOURCE</text>
 <text x="1220" y="180" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="17" font-weight="700" fill="#a8291c" stroke="none" textLength="298" lengthAdjust="spacingAndGlyphs">2 FINDINGS · EXIT CODE 1</text>
-</g>
 </g>
 <g transform="translate(0 304)">
 <rect x="96" y="0" width="1408" height="351" rx="10" fill="#2b1e16"/>

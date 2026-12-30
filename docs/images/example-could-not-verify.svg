@@ -6,14 +6,6 @@
 -->
 <title id="title">A release without provenance: COULD NOT VERIFY</title>
 <desc id="desc">commander@15.0.0 was published without provenance, so nothing certifies which commit it was built from. Checked on 2026-10-18. Provenance: none was published with this version. Finding: provenance-missing. Rebuild: not started; the check ended after 4 seconds. Verdict: COULD NOT VERIFY, exit code 2.</desc>
-<style>
-/* The stamp lands once, shortly after the picture loads. Without this rule, or for a reader
-   who asked for less motion, the stamp is simply there. */
-@media (prefers-reduced-motion: no-preference) {
-  .stamp { transform-box: fill-box; transform-origin: center; animation: land 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) 0.6s both; }
-  @keyframes land { from { opacity: 0; transform: scale(1.6); } to { opacity: 1; transform: scale(1); } }
-}
-</style>
 <defs>
 <filter id="lift" x="-5%" y="-5%" width="110%" height="115%">
 <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#2f2219" flood-opacity="0.22"/>
@@ -25,13 +17,11 @@
 <text x="96" y="118" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="3" fill="#6c5847">A RELEASE WITHOUT PROVENANCE, CHECKED ON 2026-10-18</text>
 <text x="96" y="188" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="54" font-weight="700" fill="#2f2219">commander@15.0.0</text>
 <text x="96" y="262" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="29" fill="#6c5847">Nothing certifies which commit it was built from, so there is nothing to rebuild.</text>
-<g class="stamp">
 <g transform="rotate(-5 1258 142)" fill="none" stroke="#6c5847">
 <rect x="1014" y="76" width="488" height="132" rx="14" stroke-width="6"/>
 <rect x="1025" y="87" width="466" height="110" rx="7" stroke-width="2"/>
 <text x="1258" y="148" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="38" font-weight="700" fill="#6c5847" stroke="none" textLength="410" lengthAdjust="spacingAndGlyphs">COULD NOT VERIFY</text>
 <text x="1258" y="180" text-anchor="middle" font-family="'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="17" font-weight="700" fill="#6c5847" stroke="none" textLength="298" lengthAdjust="spacingAndGlyphs">EXIT CODE 2 · NOT A PASS</text>
-</g>
 </g>
 <g transform="translate(0 304)">
 <text x="96" y="38" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="2" fill="#6c5847">PROVENANCE</text>
