@@ -351,6 +351,23 @@ describe("runCheck with --workflow and --ref (#241)", () => {
     expect(report.verdict.findings[0]?.detail).toContain(".github/workflows/release.yml");
   });
 
+  it("still reports another workflow when the rebuild is left out, without calling it a match", async () => {
+    const provenance = verifiedProvenance();
+    if (provenance.source) {
+      provenance.source.workflowPath = ".github/workflows/sneaky.yml";
+    }
+    const report = await runCheck(
+      { spec, workflow: ".github/workflows/release.yml", rebuild: false },
+      depsFor({ release: "clean", provenance }),
+    );
+    expect(report.rebuild?.status).toBe("skipped");
+    expect(report.verdict.status).toBe("could-not-verify");
+    expect(report.verdict.exitCode).toBe(2);
+    expect(report.verdict.findings.map((finding) => `${finding.severity}:${finding.id}`)).toContain(
+      "critical:provenance-workflow-unexpected",
+    );
+  });
+
   it("differs from source when the ref does not match", async () => {
     const report = await runCheck({ spec, ref: "refs/heads/main" }, depsFor({ release: "clean" }));
     expect(report.verdict.status).toBe("differs-from-source");
