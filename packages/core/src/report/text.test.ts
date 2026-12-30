@@ -110,6 +110,31 @@ describe("formatReport", () => {
     expect(ownLines).not.toMatch(/^ {14}lib\/index\.js$/m);
   });
 
+  it("says that a skipped rebuild was not run and that nothing was compared", () => {
+    const text = formatReport(
+      report({
+        rebuild: { status: "skipped", stages: [], durationMs: 0 },
+        diff: undefined,
+        verdict: {
+          status: "could-not-verify",
+          exitCode: 2,
+          summary:
+            "COULD NOT VERIFY: the rebuild was skipped (--no-rebuild): provenance is verified, and the files were not compared with the source",
+          reasons: [
+            "the rebuild was skipped (--no-rebuild): provenance is verified, and the files were not compared with the source",
+          ],
+          findings: [],
+          counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+        },
+      }),
+    );
+    expect(text).toContain("Provenance   VERIFIED  sigstore/sigstore-js@7d2900e");
+    expect(text).toContain("Rebuild      not run (--no-rebuild)\n");
+    expect(text).toContain("Files        9 in the release; nothing to compare with\n");
+    expect(text).toContain("Verdict: COULD NOT VERIFY: the rebuild was skipped (--no-rebuild)");
+    expect(text).not.toMatch(/FAILED|MATCHES SOURCE|identical/);
+  });
+
   it.each(["ok", "failed"] as const)("shows the image digest for a %s rebuild", (status) => {
     const imageDigest = `node@sha256:${"0123456789abcdef".repeat(4)}`;
     const input = report({

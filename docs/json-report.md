@@ -21,8 +21,8 @@ field marked "optional" below as possibly absent.
 | `releaseproof` | string, optional | Version of the releaseproof CLI or Action that produced the report. |
 | `package` | object | The release that was checked. |
 | `provenance` | object | The result of verifying the Sigstore provenance. |
-| `source` | object, optional | Where the rebuild was made from. Absent when there was nothing to rebuild from. |
-| `rebuild` | object, optional | The rebuild log. Absent when there was no source. |
+| `source` | object, optional | Where the rebuild was made from, or with `--no-rebuild` would have been. Absent when there was nothing to rebuild from. |
+| `rebuild` | object, optional | The rebuild log. Absent when there was no source. With `--no-rebuild` it is present with `status: "skipped"`. |
 | `diff` | object, optional | The comparison of release and rebuild. Absent unless the rebuild succeeded. |
 | `verdict` | object | The decision. Read this first. |
 | `durationMs` | number | Wall-clock time of the whole check, in milliseconds. |
@@ -54,7 +54,7 @@ field marked "optional" below as possibly absent.
 | --- | --- | --- |
 | `matches-source` | `0` | Rebuilt from the source and byte-identical, with no `critical` or `high` finding. |
 | `differs-from-source` | `1` | Something an approver must look at: a file differs, or there is a `critical` or `high` finding. |
-| `could-not-verify` | `2` | No verdict is possible (no source, failed rebuild, unreadable tarball). Never read this as "safe". |
+| `could-not-verify` | `2` | No verdict is possible (no source, failed rebuild, rebuild skipped with `--no-rebuild`, unreadable tarball). Never read this as "safe". |
 
 The statuses are the same three that [docs/rules.md](./rules.md#verdict) describes in
 prose. In CI, fail the job on anything but `matches-source`.
@@ -109,7 +109,7 @@ Only `verified` provenance can contribute to a `matches-source` verdict.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `status` | `"ok"` or `"failed"` | Whether the rebuild produced a tarball. |
+| `status` | `"ok"`, `"failed"` or `"skipped"` | Whether the rebuild produced a tarball. `"skipped"` means `--no-rebuild` was given: nothing was rebuilt or compared, `stages` is empty and `durationMs` is `0`. |
 | `failure` | string, optional | Why it failed. |
 | `image` | string, optional | Docker image used. |
 | `imageDigest` | string, optional | Full digest of that image. |

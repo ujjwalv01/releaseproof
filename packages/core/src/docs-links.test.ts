@@ -116,6 +116,7 @@ describe("documentation links", () => {
     const files = [
       "README.md",
       "CONTRIBUTING.md",
+      "RELEASING.md",
       "SECURITY.md",
       ...readdirSync(path.join(root, "docs"))
         .filter((file) => file.endsWith(".md"))

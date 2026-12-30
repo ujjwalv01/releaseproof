@@ -325,6 +325,61 @@ describe("runAction", () => {
     expect(byDefault.io.failures).toHaveLength(1);
   });
 
+  it("passes the expected workflow and ref to the check", async () => {
+    const check = vi.fn(async () => reportWith("matches-source", 0));
+    const { actionIo } = fakeIo(
+      { workflow: ".github/workflows/release.yml", ref: "refs/tags/v*" },
+      check,
+    );
+    await runAction(actionIo);
+    expect(check.mock.calls[0]).toMatchObject([
+      { workflow: ".github/workflows/release.yml", ref: "refs/tags/v*" },
+    ]);
+  });
+
+  it("stops before the check on a workflow input that could never match", async () => {
+    const check = vi.fn(async () => reportWith("matches-source", 0));
+    const { io, actionIo } = fakeIo({ workflow: "release.yml" }, check);
+    await runAction(actionIo);
+    expect(check).not.toHaveBeenCalled();
+    expect(io.failures).toHaveLength(1);
+    expect(io.failures[0]).toContain('Input "workflow" must be the path of a workflow file');
+  });
+
+  it("passes rebuild: false to the check, and rebuild: true by default", async () => {
+    const check = vi.fn(async () => reportWith("could-not-verify", 2));
+    await runAction(fakeIo({ rebuild: "false", "fail-on": "never" }, check).actionIo);
+    await runAction(fakeIo({}, check).actionIo);
+    expect(
+      check.mock.calls.map((call) => (call as unknown as [{ rebuild: boolean }])[0].rebuild),
+    ).toEqual([false, true]);
+  });
+
+  it("with rebuild: false, fails the job by default and leaves it green only with fail-on never or differs", async () => {
+    const skipped = async () => reportWith("could-not-verify", 2);
+    const byDefault = fakeIo({ rebuild: "false" }, skipped);
+    await runAction(byDefault.actionIo);
+    expect(byDefault.io.failures).toHaveLength(1);
+    expect(byDefault.io.outputs).toMatchObject({ verdict: "could-not-verify", "exit-code": "2" });
+
+    for (const failOn of ["never", "differs"]) {
+      const relaxed = fakeIo({ rebuild: "false", "fail-on": failOn }, skipped);
+      await runAction(relaxed.actionIo);
+      expect(relaxed.io.failures, failOn).toEqual([]);
+      expect(relaxed.io.outputs.verdict, failOn).toBe("could-not-verify");
+    }
+  });
+
+  it("stops before the check when rebuild: false meets an input that configures the rebuild", async () => {
+    const check = vi.fn(async () => reportWith("matches-source", 0));
+    const { io, actionIo } = fakeIo({ rebuild: "false", node: "22" }, check);
+    await runAction(actionIo);
+    expect(check).not.toHaveBeenCalled();
+    expect(io.failures).toEqual([
+      'Input "rebuild" is false, so "node" must be empty: that input only configures the rebuild',
+    ]);
+  });
+
   it.each(["never", "differs"] as const)(
     "fails the job on a tool error even when fail-on is %j, while still setting outputs",
     async (failOn) => {

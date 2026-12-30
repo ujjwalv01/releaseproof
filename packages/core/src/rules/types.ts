@@ -1,6 +1,7 @@
 import type { DiffResult } from "../diff/compare.js";
 import type { TarballContents } from "../diff/tarball.js";
 import type { ProvenanceResult } from "../provenance/types.js";
+import type { Expectations } from "./expectations.js";
 
 /**
  * critical: an attack signature on its own.
@@ -43,8 +44,8 @@ export interface RuleContext {
   rebuild: TarballContents | undefined;
   diff: DiffResult | undefined;
   provenance: ProvenanceResult;
-  /** What the user said to expect, e.g. `--repo`. */
-  expectations: { repository?: string | undefined };
+  /** What the user said to expect: `--repo`, `--workflow`, `--ref`. */
+  expectations: Expectations;
   /** Warnings from the build planner (version mismatch, no lockfile…). */
   rebuildWarnings: string[];
 }

@@ -231,6 +231,40 @@ export function renderMarkdown(markdown, source, options = {}) {
     .replaceAll("</table>", "</table></div>");
 }
 
+const GITHUB_ONLY_START = "<!-- github-only:start -->";
+const GITHUB_ONLY_END = "<!-- github-only:end -->";
+
+/**
+ * The Markdown without the parts that are for GitHub only: everything from a line that is
+ * `<!-- github-only:start -->` to the next line that is `<!-- github-only:end -->`. The
+ * README keeps its badges and buttons there. They are images from other hosts, which the
+ * pages must not load, and the site has its own header and menu for what they link to.
+ */
+export function withoutGithubOnly(markdown, source) {
+  const kept = [];
+  let openedAt = 0;
+  markdown.split(/\r?\n/).forEach((line, index) => {
+    const marker = line.trim();
+    if (marker === GITHUB_ONLY_START) {
+      if (openedAt) {
+        throw new Error(`${source}:${index + 1}: github-only:start inside a github-only part`);
+      }
+      openedAt = index + 1;
+    } else if (marker === GITHUB_ONLY_END) {
+      if (!openedAt) {
+        throw new Error(`${source}:${index + 1}: github-only:end without a start`);
+      }
+      openedAt = 0;
+    } else if (!openedAt) {
+      kept.push(line);
+    }
+  });
+  if (openedAt) {
+    throw new Error(`${source}:${openedAt}: github-only:start without an end`);
+  }
+  return kept.join("\n");
+}
+
 /** Puts `snippet` after the `<h2>` with this id, or at the top when the heading is gone. */
 function afterHeading(html, id, snippet) {
   const heading = new RegExp(`<h2 id="${id}">[\\s\\S]*?</h2>\\n?`);
@@ -248,21 +282,9 @@ const HOW_IT_WORKS = `<figure class="diagram">
 </figure>
 `;
 
-// Hidden on narrow screens by the stylesheet: the text would be too small to read there,
-// and the README shows the same report as text right below.
-const TERMINAL = `<figure class="terminal">
-<img src="images/terminal.svg" width="800" height="346" alt="A terminal running npx releaseproof check sigstore@5.0.0: provenance VERIFIED, rebuild OK, 9 files identical, verdict MATCHES SOURCE.">
-<figcaption>A check of sigstore@5.0.0, with its progress lines</figcaption>
-</figure>
-`;
-
-/** The home page gets the diagram and the terminal picture inside the README. */
+/** The home page gets the diagram inside the README. Its other pictures are the README's own. */
 function decorateHome(body) {
-  return afterHeading(
-    afterHeading(body, "what-releaseproof-does", HOW_IT_WORKS),
-    "usage",
-    TERMINAL,
-  );
+  return afterHeading(body, "what-releaseproof-does", HOW_IT_WORKS);
 }
 
 const PROJECT_LINKS = [
@@ -483,7 +505,10 @@ export function build({
   // Images the Markdown shows from the repository (such as the README's demo GIF).
   const images = new Set();
   for (const page of PAGES) {
-    const markdown = readFileSync(path.join(root, page.source), "utf8");
+    const markdown = withoutGithubOnly(
+      readFileSync(path.join(root, page.source), "utf8"),
+      page.source,
+    );
     const headings = [];
     const rendered = renderMarkdown(markdown, page.source, { root, headings, images });
     const body = page.output === "index.html" ? decorateHome(rendered) : rendered;

@@ -313,6 +313,26 @@ a granular access token), inspected it, and the staged item was then rejected by
 2. **A "Read and write (stage only)" granular token is enough** for `npm stage publish`,
    `list`, `view` and `download`. npm's token form now offers that permission explicitly
    and recommends it over direct publish.
+3. **A new package's first release leaves a `0.0.0-stage` placeholder version behind.**
+   This one was not seen in the experiment but on the real package. When `releaseproof` got
+   its first version on 2026-10-18, the registry created `releaseproof@0.0.0-stage` 56 seconds
+   before `0.1.0`. What it is:
+   - a tarball of two files, 334 bytes unpacked: a `package.json` with `"stub": true` and the
+     description "Temporary package placeholder for staged publishing", and a README titled
+     "Temporary Holding Version". No scripts, no code, no dependencies;
+   - signed by the registry like any version, and without attestations.
+
+   npm does not take it away again: it was still listed, and not deprecated, on 2026-12-28.
+   It does no harm. `0.0.0-stage` is a prerelease, so `latest`, `npx releaseproof` and every
+   semver range pass it by; only someone who asks for `releaseproof@0.0.0-stage` by name gets
+   it. `npm view releaseproof versions` keeps showing it, and
+   `releaseproof check releaseproof@0.0.0-stage` ends as COULD NOT VERIFY, because it has no
+   provenance and so no source to rebuild from.
+
+   Decision: it stays. Removing it or putting a warning on it can only be done by a package
+   owner, with 2FA: `npm deprecate releaseproof@0.0.0-stage "<message>"` adds the warning,
+   and `npm unpublish releaseproof@0.0.0-stage` removes the version if npm allows it (not
+   tried; npm restricts unpublishing once a version is older than 72 hours).
 
 Also observed: `npm stage publish --json` prints `stageId`, the sha512 `integrity`, the
 `shasum` and the file list; `npm stage list/view` items carry `access` and a `status`

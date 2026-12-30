@@ -74125,6 +74125,7 @@ function dockerRunArgs(spec) {
     ...spec.argv
   ];
 }
+var WITHOUT_DOCKER = 'Without Docker, --no-rebuild (rebuild: "false" in the Action) still verifies provenance and runs the rules that need no rebuild.';
 function createDockerClient(options = {}) {
   const binary = options.binary ?? "docker";
   async function docker(args, timeoutMs = 12e4) {
@@ -74153,7 +74154,8 @@ function createDockerClient(options = {}) {
         )) {
           advice = "Docker is installed but not running: start Docker Desktop (or the docker service) and try again";
         }
-        throw new ToolError(`${advice}: ${detail}`, { cause: error2 });
+        throw new ToolError(`${advice}: ${detail}
+${WITHOUT_DOCKER}`, { cause: error2 });
       }
     },
     async pull(image) {
@@ -75111,6 +75113,69 @@ function sourceFromProvenance(provenance) {
   return validateSource({ repository, commit, ref, workflowPath, verified: true });
 }
 
+// ../packages/core/src/rules/expectations.ts
+var WORKFLOW_PATH_RE = /^\.github\/workflows\/[^/\\\s]+\.ya?ml$/u;
+var REF_PATTERN_RE = /^refs\/[^\s~^:?[\\\p{Cc}]+$/u;
+var MAX_REF_PATTERN_LENGTH = 255;
+function parseExpectedWorkflow(value, inputName = "--workflow") {
+  if (value === void 0) {
+    return void 0;
+  }
+  const workflow = value.trim().replace(/^\.\//, "");
+  if (!WORKFLOW_PATH_RE.test(workflow) || workflow.split("/").includes("..")) {
+    throw new ToolError(
+      `${inputName} must be the path of a workflow file in the repository, such as .github/workflows/release.yml, got ${JSON.stringify(value)}`
+    );
+  }
+  return workflow;
+}
+function parseExpectedRef(value, inputName = "--ref") {
+  if (value === void 0) {
+    return void 0;
+  }
+  const ref = value.trim();
+  if (ref.length > MAX_REF_PATTERN_LENGTH || !REF_PATTERN_RE.test(ref) || ref.includes("..") || ref.includes("//") || ref.includes("***") || ref.endsWith("/")) {
+    throw new ToolError(
+      `${inputName} must be a full ref or a pattern for one, such as refs/heads/main or refs/tags/v*, got ${JSON.stringify(value)}`
+    );
+  }
+  return ref;
+}
+function tokenize2(pattern) {
+  const tokens = [];
+  for (const part of pattern.split(/(\*\*|\*)/)) {
+    if (part === "**") {
+      tokens.push({ star: "any" });
+    } else if (part === "*") {
+      tokens.push({ star: "segment" });
+    } else if (part !== "") {
+      tokens.push({ literal: part });
+    }
+  }
+  return tokens;
+}
+function refMatches(pattern, ref) {
+  let reached = new Array(ref.length + 1).fill(false);
+  reached[0] = true;
+  for (const token of tokenize2(pattern)) {
+    const next = new Array(ref.length + 1).fill(false);
+    if ("literal" in token) {
+      for (let i2 = 0; i2 + token.literal.length <= ref.length; i2 += 1) {
+        if (reached[i2] && ref.startsWith(token.literal, i2)) {
+          next[i2 + token.literal.length] = true;
+        }
+      }
+    } else {
+      for (let i2 = 0; i2 <= ref.length; i2 += 1) {
+        const extended = i2 > 0 && next[i2 - 1] === true && (token.star === "any" || ref[i2 - 1] !== "/");
+        next[i2] = reached[i2] === true || extended;
+      }
+    }
+    reached = next;
+  }
+  return reached[ref.length] === true;
+}
+
 // ../packages/core/src/exit-code.ts
 var ExitCode2 = {
   Match: 0,
@@ -75731,6 +75796,38 @@ function provenanceRules(context4) {
       });
     }
   }
+  const { workflow: expectedWorkflow, ref: expectedRef } = context4.expectations;
+  const verifiedSource = provenance.status === "verified" ? provenance.source : void 0;
+  if (verifiedSource) {
+    if (expectedWorkflow !== void 0 && verifiedSource.workflowPath !== expectedWorkflow) {
+      findings.push({
+        id: "provenance-workflow-unexpected",
+        severity: "critical",
+        title: `built by ${verifiedSource.workflowPath ?? "a workflow the certificate does not name"}, not the workflow you expected`,
+        detail: `You expected ${expectedWorkflow}. Anyone who can push to the repository can add a workflow and publish from it with valid provenance, so a release built by another workflow did not go through your release process.`,
+        evidence: { certified: verifiedSource.workflowPath, expected: expectedWorkflow }
+      });
+    }
+    if (expectedRef !== void 0 && !refMatches(expectedRef, verifiedSource.ref)) {
+      findings.push({
+        id: "provenance-ref-unexpected",
+        severity: "high",
+        title: `built from ref ${verifiedSource.ref}, not the ref you expected`,
+        detail: `You expected a ref matching ${expectedRef}. A release from another branch or tag did not come from where you release.`,
+        evidence: { certified: verifiedSource.ref, expected: expectedRef }
+      });
+    }
+  } else {
+    for (const [option, expected] of [
+      ["--workflow", expectedWorkflow],
+      ["--ref", expectedRef]
+    ]) {
+      if (expected !== void 0) {
+        const note = `${option} ${expected} could not be checked: provenance is ${provenance.status}`;
+        findings.push({ id: "provenance-note", severity: "info", title: note, detail: note });
+      }
+    }
+  }
   if (provenance.signerOutsideRepository) {
     findings.push({
       id: "provenance-signer-outside-repository",
@@ -75858,7 +75955,11 @@ function buildVerdict(input) {
   if (release.entries.size === 0) {
     reasons.push(`the release tarball could not be read: ${release.problems.join("; ")}`);
   }
-  if (!source) {
+  if (input.rebuildSkipped) {
+    reasons.push(
+      `the rebuild was skipped (--no-rebuild): provenance is ${provenance.status}, and the files were not compared with the source`
+    );
+  } else if (!source) {
     reasons.push(
       `no source to rebuild from: provenance is ${provenance.status}${provenance.problems.length > 0 ? ` (${provenance.problems.join("; ")})` : ""} and no --repo/--commit was given`
     );
@@ -76040,6 +76141,8 @@ async function runCheck(options, deps = defaultDeps) {
       `--repo must be a GitHub repository such as https://github.com/owner/repo or owner/repo, got "${options.repository}"`
     );
   }
+  const expectedWorkflow = parseExpectedWorkflow(options.workflow);
+  const expectedRef = parseExpectedRef(options.ref);
   const started = Date.now();
   const log = options.log ?? (() => {
   });
@@ -76124,7 +76227,10 @@ async function runCheck(options, deps = defaultDeps) {
   let rebuilt;
   let diff;
   let rebuildDurationMs = 0;
-  if (source) {
+  const skipRebuild = options.rebuild === false;
+  if (skipRebuild) {
+    log("not rebuilding: --no-rebuild");
+  } else if (source) {
     log(`rebuilding from ${source.repository}@${source.commit.slice(0, 7)}`);
     const rebuildStarted = Date.now();
     rebuild = await deps.rebuildPackage(
@@ -76163,7 +76269,12 @@ async function runCheck(options, deps = defaultDeps) {
     release,
     rebuilt,
     diff,
-    expectations: { repository: options.repository }
+    rebuildSkipped: skipRebuild,
+    expectations: {
+      repository: options.repository,
+      workflow: expectedWorkflow,
+      ref: expectedRef
+    }
   });
   return {
     reportVersion: REPORT_VERSION,
@@ -76178,7 +76289,7 @@ async function runCheck(options, deps = defaultDeps) {
     },
     provenance,
     source,
-    rebuild: rebuild ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume) : void 0,
+    rebuild: skipRebuild ? { status: "skipped", stages: [], durationMs: 0 } : rebuild ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume) : void 0,
     diff: diff ? diffReport(diff) : void 0,
     verdict,
     durationMs: Date.now() - started
@@ -76365,6 +76476,9 @@ function rebuildLines(report2) {
   const { rebuild, source } = report2;
   if (!rebuild) {
     return row("Rebuild", source ? "not run" : "not run (no source)");
+  }
+  if (rebuild.status === "skipped") {
+    return row("Rebuild", "not run (--no-rebuild)");
   }
   const digestLine = rebuild.imageDigest ? cont(
     `image digest ${rebuild.imageDigest.replace(/(sha256:[a-f0-9]{16})[a-f0-9]{48}$/i, "$1\u2026")}`
@@ -76584,6 +76698,20 @@ function parseInputs(getInput2, context4) {
   if (!["true", "false"].includes(rekorInput)) {
     throw new ToolError(`Input "rekor" must be true or false, got "${rekorInput}"`);
   }
+  const rebuildInput = getInput2("rebuild").trim().toLowerCase() || "true";
+  if (!["true", "false"].includes(rebuildInput)) {
+    throw new ToolError(`Input "rebuild" must be true or false, got "${rebuildInput}"`);
+  }
+  if (rebuildInput === "false") {
+    const given = ["node", "image", "build-command", "memory"].filter(
+      (name2) => getInput2(name2).trim() !== ""
+    );
+    if (given.length > 0) {
+      throw new ToolError(
+        `Input "rebuild" is false, so ${given.map((name2) => `"${name2}"`).join(", ")} must be empty: ${given.length === 1 ? "that input only configures" : "those inputs only configure"} the rebuild`
+      );
+    }
+  }
   const tarballInput = getInput2("tarball").trim();
   if (tarballInput) {
     if (stageInput) {
@@ -76631,6 +76759,10 @@ function parseInputs(getInput2, context4) {
   if (commitInput && !/^[0-9a-f]{40}$/.test(commitInput)) {
     throw new ToolError(`Input "commit" must be a full 40-character SHA, got "${commitInput}"`);
   }
+  const workflowInput = getInput2("workflow").trim();
+  const workflow = workflowInput === "" ? void 0 : parseExpectedWorkflow(workflowInput, 'Input "workflow"');
+  const refInput = getInput2("ref").trim();
+  const ref = refInput === "" ? void 0 : parseExpectedRef(refInput, 'Input "ref"');
   const nodeMajor = parseNodeMajorOption(getInput2("node"), 'Input "node"');
   const memoryInput = parseMemoryLimit(getInput2("memory"), 'Input "memory"');
   const imageInput = getInput2("image");
@@ -76659,8 +76791,11 @@ function parseInputs(getInput2, context4) {
     stageId: stageInput || void 0,
     tarballPath: tarballInput ? path13.join(context4.workspace, tarballInput) : void 0,
     rekor: rekorInput === "true",
+    rebuild: rebuildInput === "true",
     repository: repoInput || void 0,
     commit: commitInput || void 0,
+    workflow,
+    ref,
     registry: getInput2("registry").trim() || void 0,
     nodeMajor,
     image: imageInput === "" ? void 0 : validateImageReference(imageInput, 'Input "image"'),
@@ -76803,10 +76938,13 @@ async function runAction(io2) {
       stageId: inputs.stageId,
       tarballPath: inputs.tarballPath,
       rekor: inputs.rekor,
+      rebuild: inputs.rebuild,
       // The registry input has a default, so it is always set; a tarball check asks none.
       registry: inputs.tarballPath ? void 0 : inputs.registry,
       repository: inputs.repository,
       commit: inputs.commit,
+      workflow: inputs.workflow,
+      ref: inputs.ref,
       nodeMajor: inputs.nodeMajor,
       image: inputs.image,
       buildCommand: inputs.buildCommand,

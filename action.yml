@@ -22,6 +22,10 @@ inputs:
     description: Look up a staged version's provenance in the Rekor transparency log (sends the tarball SHA-512 to Rekor). Only has effect with stage.
     required: false
     default: "true"
+  rebuild:
+    description: '"false" skips the rebuild: provenance is verified and the rules that need no rebuild run, without Docker. Nothing is compared with the source, so the verdict is always could-not-verify (exit code 2); with the default fail-on the job then always fails, so set fail-on to never and decide on the highest-severity output. The node, image, build-command and memory inputs must be empty.'
+    required: false
+    default: "true"
   repo:
     description: Repository the release must have been built from. Any other repository is a critical finding.
     required: false
@@ -30,6 +34,12 @@ inputs:
     description: Commit to rebuild from when the version has no verified provenance. Empty disables that fallback.
     required: false
     default: ${{ github.sha }}
+  workflow:
+    description: Workflow file the release must have been built by, such as .github/workflows/release.yml. Compared with the provenance certificate; another workflow is a critical finding. Empty (the default) expects none.
+    required: false
+  ref:
+    description: Ref the release must have been built from, or a pattern for it, such as refs/heads/main or refs/tags/v* (* matches inside a path segment, ** across them). Compared with the provenance certificate; another ref is a high finding. Empty (the default) expects none.
+    required: false
   registry:
     description: Registry base URL. NPM_TOKEN and NODE_AUTH_TOKEN are only sent to https://registry.npmjs.org/; another registry gets its token from the .npmrc line for its host, which actions/setup-node writes when given registry-url.
     required: false

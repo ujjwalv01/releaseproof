@@ -60,6 +60,35 @@ describe("releaseproof CLI", () => {
     expect(help).toContain("--patch-lines <n>");
   });
 
+  it("offers --workflow and --ref with what a mismatch means", () => {
+    const check = createProgram().commands.find((command) => command.name() === "check");
+    const help = check?.helpInformation().replace(/\s+/g, " ");
+    expect(help).toContain("--workflow <path>");
+    expect(help).toContain("another one is a critical finding");
+    expect(help).toContain("--ref <pattern>");
+    expect(help).toContain("another one is a high finding");
+  });
+
+  it("parses --no-rebuild to rebuild: false, leaves it true otherwise, and says what its verdict is", () => {
+    const parse = (args: string[]): unknown => {
+      const program = createProgram();
+      const check = program.commands.find((command) => command.name() === "check");
+      let seen: unknown;
+      check?.action((_spec: unknown, options: unknown) => {
+        seen = options;
+      });
+      program.parse(args, { from: "user" });
+      return seen;
+    };
+    expect(parse(["check", "x@1.0.0", "--no-rebuild"])).toMatchObject({ rebuild: false });
+    expect(parse(["check", "x@1.0.0"])).toMatchObject({ rebuild: true });
+
+    const check = createProgram().commands.find((command) => command.name() === "check");
+    expect(check?.helpInformation().replace(/\s+/g, " ")).toContain(
+      "the verdict is then always COULD NOT VERIFY (exit code 2)",
+    );
+  });
+
   it("documents every check option in README.md", () => {
     const check = createProgram().commands.find((command) => command.name() === "check");
     if (!check) throw new Error("check command is missing");

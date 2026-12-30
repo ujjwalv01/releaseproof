@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
+  parseExpectedRef,
+  parseExpectedWorkflow,
   parseMemoryLimit,
   parseNodeMajorOption,
   parseSpec,
@@ -18,8 +20,14 @@ export interface ActionInputs {
   /** Path of a tarball inside the workspace to check instead of a registry version. */
   tarballPath: string | undefined;
   rekor: boolean;
+  /** False skips the rebuild: provenance and rules only, no Docker, never a match. */
+  rebuild: boolean;
   repository: string | undefined;
   commit: string | undefined;
+  /** Workflow file the release must have been built by. */
+  workflow: string | undefined;
+  /** Ref, or pattern for a ref, the release must have been built from. */
+  ref: string | undefined;
   registry: string | undefined;
   nodeMajor: number | undefined;
   image: string | undefined;
@@ -90,6 +98,21 @@ export function parseInputs(getInput: GetInput, context: ActionContext): ActionI
   if (!["true", "false"].includes(rekorInput)) {
     throw new ToolError(`Input "rekor" must be true or false, got "${rekorInput}"`);
   }
+  const rebuildInput = getInput("rebuild").trim().toLowerCase() || "true";
+  if (!["true", "false"].includes(rebuildInput)) {
+    throw new ToolError(`Input "rebuild" must be true or false, got "${rebuildInput}"`);
+  }
+  if (rebuildInput === "false") {
+    // An input that only configures the rebuild can do nothing here: a mistake, not a no-op.
+    const given = ["node", "image", "build-command", "memory"].filter(
+      (name) => getInput(name).trim() !== "",
+    );
+    if (given.length > 0) {
+      throw new ToolError(
+        `Input "rebuild" is false, so ${given.map((name) => `"${name}"`).join(", ")} must be empty: ${given.length === 1 ? "that input only configures" : "those inputs only configure"} the rebuild`,
+      );
+    }
+  }
   const tarballInput = getInput("tarball").trim();
   if (tarballInput) {
     if (stageInput) {
@@ -150,6 +173,12 @@ export function parseInputs(getInput: GetInput, context: ActionContext): ActionI
   if (commitInput && !/^[0-9a-f]{40}$/.test(commitInput)) {
     throw new ToolError(`Input "commit" must be a full 40-character SHA, got "${commitInput}"`);
   }
+  // Empty means "not given"; anything else has to be usable as an expectation.
+  const workflowInput = getInput("workflow").trim();
+  const workflow =
+    workflowInput === "" ? undefined : parseExpectedWorkflow(workflowInput, 'Input "workflow"');
+  const refInput = getInput("ref").trim();
+  const ref = refInput === "" ? undefined : parseExpectedRef(refInput, 'Input "ref"');
   const nodeMajor = parseNodeMajorOption(getInput("node"), 'Input "node"');
   const memoryInput = parseMemoryLimit(getInput("memory"), 'Input "memory"');
   const imageInput = getInput("image");
@@ -182,8 +211,11 @@ export function parseInputs(getInput: GetInput, context: ActionContext): ActionI
     stageId: stageInput || undefined,
     tarballPath: tarballInput ? path.join(context.workspace, tarballInput) : undefined,
     rekor: rekorInput === "true",
+    rebuild: rebuildInput === "true",
     repository: repoInput || undefined,
     commit: commitInput || undefined,
+    workflow,
+    ref,
     registry: getInput("registry").trim() || undefined,
     nodeMajor,
     image: imageInput === "" ? undefined : validateImageReference(imageInput, 'Input "image"'),
