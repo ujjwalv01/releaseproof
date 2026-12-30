@@ -18,7 +18,7 @@ and compares the result with the package on the registry, file by file.
 [![MIT license](https://img.shields.io/badge/license-MIT-6c5847?style=flat-square)](./LICENSE)
 
 <a href="#get-started"><img alt="Get started" src="https://img.shields.io/badge/Get%20started-6f3d17?style=for-the-badge" height="40"></a>
-<a href="https://ujjwalv01.github.io/releaseproof/"><img alt="Documentation" src="https://img.shields.io/badge/Documentation-2f2219?style=for-the-badge" height="40"></a>
+<a href="https://ujjwalv01.github.io/releaseproof/"><img alt="Documentation" src="https://img.shields.io/badge/Documentation-6c5847?style=for-the-badge" height="40"></a>
 <a href="https://github.com/sponsors/ujjwalv01"><img alt="Sponsor the project" src="https://img.shields.io/badge/Sponsor-8a3b12?style=for-the-badge&logo=githubsponsors&logoColor=white" height="40"></a>
 <!-- github-only:end -->
 
