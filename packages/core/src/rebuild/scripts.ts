@@ -106,6 +106,13 @@ ${plan.installExtra ? `${renderCommand(plan.installExtra)}\n` : ""}${versionComm
 }
 
 /**
+ * Installed when the image has no Corepack: Node 25 and later no longer ship it. An exact
+ * version, so that a rebuild does not change with the day it runs. This is the newest one whose
+ * `engines` accept every Node from 24 on; 0.35.0 and later exclude Node 25.
+ */
+export const FALLBACK_COREPACK = "corepack@0.34.7";
+
+/**
  * Makes pnpm or yarn callable by name from package scripts: Corepack shims in the volume
  * plus the version itself in Corepack's cache, both written while the network is still
  * available so the offline build stage never needs it.
@@ -116,6 +123,11 @@ function toolSetup(plan: BuildPlan): string {
   }
   return [
     "mkdir -p /work/home/bin",
+    // Into the volume, where the build stage finds it on PATH without a network. The stage
+    // runs in /work, outside the repository, so no .npmrc of the project applies.
+    "if ! command -v corepack >/dev/null 2>&1; then",
+    `  npm install -g --prefix /work/home --ignore-scripts --registry https://registry.npmjs.org/ ${FALLBACK_COREPACK}`,
+    "fi",
     "corepack enable --install-directory /work/home/bin",
     `corepack install -g ${shellQuote(plan.manager.spec)}`,
     "",

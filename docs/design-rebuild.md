@@ -127,7 +127,9 @@ Any remaining package.json difference is shown as a change.
 workspace root, so a root pnpm package is built with a plain `pnpm run build`. Package
 scripts call `pnpm`/`yarn` by name (tsx's `prepack` runs `pnpm build`), so the install
 stage writes Corepack shims into `/work/home/bin` and caches the exact version
-(`corepack install -g`), and every stage puts that directory on `PATH`. Corepack refuses to
+(`corepack install -g`), and every stage puts that directory on `PATH`. Images of Node 25
+and later have no Corepack (seen: graphql-yoga, built on Node 26), so there the install stage
+first installs one exact version of it from npm into the same volume. Corepack refuses to
 run in a project whose `packageManager` field it cannot parse (zod: `nub@0.8.3`), so
 `COREPACK_ENABLE_PROJECT_SPEC=0` is set; we always name the exact tool ourselves. Release
 tooling such as semantic-release sets the version at publish time (tsx commits

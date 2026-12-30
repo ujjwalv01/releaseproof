@@ -75060,12 +75060,18 @@ ${plan.installExtra ? `${renderCommand(plan.installExtra)}
 ` : ""}${versionCommand(plan)}
 `;
 }
+var FALLBACK_COREPACK = "corepack@0.34.7";
 function toolSetup(plan) {
   if (!plan.manager.spec) {
     return "";
   }
   return [
     "mkdir -p /work/home/bin",
+    // Into the volume, where the build stage finds it on PATH without a network. The stage
+    // runs in /work, outside the repository, so no .npmrc of the project applies.
+    "if ! command -v corepack >/dev/null 2>&1; then",
+    `  npm install -g --prefix /work/home --ignore-scripts --registry https://registry.npmjs.org/ ${FALLBACK_COREPACK}`,
+    "fi",
     "corepack enable --install-directory /work/home/bin",
     `corepack install -g ${shellQuote(plan.manager.spec)}`,
     ""

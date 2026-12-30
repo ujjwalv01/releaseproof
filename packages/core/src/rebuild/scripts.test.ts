@@ -131,6 +131,20 @@ describe("tool version reporting", () => {
 });
 
 describe("tool shims and version override", () => {
+  it("installs an exact Corepack into the volume only when the image has none (Node 25+)", () => {
+    const script = renderInstallScript(plan);
+    const fallback = [
+      "if ! command -v corepack >/dev/null 2>&1; then",
+      "  npm install -g --prefix /work/home --ignore-scripts --registry https://registry.npmjs.org/ corepack@0.34.7",
+      "fi",
+    ].join("\n");
+    expect(script).toContain(fallback);
+    expect(script.indexOf(fallback)).toBeLessThan(script.indexOf("corepack enable"));
+    // The build stage has no network: it must use what the install stage left in the volume.
+    expect(renderBuildScript(plan)).not.toContain("npm install");
+    expect(renderBuildScript(plan)).toContain('export PATH="/work/home/bin:$PATH"');
+  });
+
   it("installs Corepack shims for pnpm/yarn plans during the networked install stage", () => {
     const script = renderInstallScript(plan);
     expect(script).toContain("corepack enable --install-directory /work/home/bin");
