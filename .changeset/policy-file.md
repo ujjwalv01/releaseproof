@@ -1,5 +1,0 @@
----
-"releaseproof": minor
----
-
-Read an optional policy file, `releaseproof.json`, from the source commit that is rebuilt (never from the release). It can set the build command and Node.js version, name the repository releases are built from, and acknowledge known differences between a release and a clean rebuild, each with a reason. An acknowledged finding stays in the report as `info`, marked with what it was, and no longer makes the verdict `DIFFERS FROM SOURCE`; `verdict.acknowledged` in the JSON report counts them. Critical findings and provenance findings can never be acknowledged, and nothing is acknowledged for a release without verified provenance (the new `policy-note` finding says when that happened). Options on the command line win over the file, the report says where each value came from, and anything in the file that is not understood is reported as the new `policy-problem` finding (medium) and not used. `--no-policy` (the Action's `policy: "false"`) ignores the file. See `docs/policy.md`.
