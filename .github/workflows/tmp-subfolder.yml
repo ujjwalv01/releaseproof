@@ -1,0 +1,30 @@
+name: Temporary subfolder test
+on:
+  push:
+    branches: [claude/subfolder-workspace]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { package: "@arizeai/openinference-semantic-conventions", version: 2.18.1 }
+          - { package: "@arizeai/openinference-core", version: 2.9.3 }
+          - { package: "@arizeai/phoenix-client", version: 8.3.0 }
+          - { package: "@arizeai/phoenix-otel", version: 3.1.3 }
+          - { package: "@unocss/config", version: 66.15.0 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./
+        with:
+          package: ${{ matrix.package }}
+          version: ${{ matrix.version }}
+          repo: ""
+          commit: ""
+          fail-on: never
