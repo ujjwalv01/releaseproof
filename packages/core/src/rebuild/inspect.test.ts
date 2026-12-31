@@ -396,3 +396,37 @@ describe("parseInspection: policy files (#244)", () => {
     },
   );
 });
+
+describe("parseInspection: the project files of a folder", () => {
+  const project = (value: unknown) =>
+    parseInspection({
+      commit: "7d2900eca1c22b3f87c13987c8d4b7c9a29b733a",
+      packages: [{ dir: "js", project: value }],
+    }).packages[0]?.project;
+
+  it("is absent unless the stage reported an object", () => {
+    for (const value of [undefined, null, 5, "js", ["pnpm-lock.yaml"]]) {
+      expect(project(value)).toBeUndefined();
+    }
+  });
+
+  it("drops mistyped fields", () => {
+    const empty = {
+      lockfiles: [],
+      lockfileDetails: {},
+      nodeVersionFiles: {},
+      hasYarnrcYml: false,
+      hasPnpmWorkspace: false,
+      hasLernaJson: false,
+    };
+    expect(project({})).toEqual(empty);
+    expect(
+      project({
+        lockfiles: [5, null],
+        lockfileDetails: { pnpm: 9, yarnBerry: "yes" },
+        nodeVersionFiles: { ".nvmrc": 24 },
+        hasPnpmWorkspace: "true",
+      }),
+    ).toEqual(empty);
+  });
+});

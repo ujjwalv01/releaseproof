@@ -221,6 +221,14 @@ Releases are staged with provenance, checked by releaseproof itself and approved
 The steps, the token they need and what to do with a version that is stuck are in
 [RELEASING.md](RELEASING.md).
 
+## Checking many releases at once (maintainers)
+
+The "Batch check" workflow (Actions tab, "Run workflow") takes a list of `name@version`
+separated by spaces or commas, checks each one in a job of its own on GitHub's runners and
+writes one table of verdicts into the run's summary. The full JSON reports are in the run's
+artifacts. A check that could not run is a row that says so. The logic is in
+`.github/scripts/batch-check.mjs`.
+
 ## The website
 
 The [website](https://ujjwalv01.github.io/releaseproof/) is built from the Markdown you

@@ -1,0 +1,104 @@
+name: Batch check
+
+# Checks a list of published releases in parallel and writes one table of verdicts into the
+# run's summary. Manual only: Actions tab, "Batch check", "Run workflow".
+#
+# The packages are other people's code. Each one is rebuilt inside the containers of the
+# Action, in a job of its own, with a read-only token and no secrets. The list is passed
+# through the environment and never written into a shell command; the logic and its tests are
+# in .github/scripts/batch-check.mjs.
+on:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Releases to check, as name@version, separated by spaces or commas
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Read the list
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - id: plan
+        run: node .github/scripts/batch-check.mjs plan
+        env:
+          PACKAGES: ${{ inputs.packages }}
+
+  check:
+    name: ${{ matrix.check.name }}@${{ matrix.check.version }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        check: ${{ fromJSON(needs.plan.outputs.checks) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A check that cannot run must still leave a row in the table.
+      - id: check
+        continue-on-error: true
+        uses: ./ # action.yml at the repository root
+        with:
+          package: ${{ matrix.check.name }}
+          version: ${{ matrix.check.version }}
+          # The action defaults these to this repository; the packages are built elsewhere.
+          repo: ""
+          commit: ""
+          fail-on: never
+          report-path: batch/report-${{ matrix.check.id }}.json
+
+      - name: Record the result
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p batch
+          node .github/scripts/batch-check.mjs record "batch/result-$ID.json"
+        env:
+          ID: ${{ matrix.check.id }}
+          VERDICT: ${{ steps.check.outputs.verdict }}
+          SUMMARY: ${{ steps.check.outputs.summary }}
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: check-${{ matrix.check.id }}
+          path: batch/
+
+  summary:
+    name: Write the table
+    needs: [plan, check]
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      # File names carry the number of the check, so all artifacts fit in one folder.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: check-*
+          path: batch
+          merge-multiple: true
+
+      - run: node .github/scripts/batch-check.mjs summary batch
+        env:
+          CHECKS: ${{ needs.plan.outputs.checks }}

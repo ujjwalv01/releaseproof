@@ -23,11 +23,13 @@ export interface PackageInfo {
   lockfiles?: string[] | undefined;
   /** `releaseproof.json` next to this package.json, when the commit tracks one. */
   policy?: PolicyFile | undefined;
+  /** What the directory of this package.json says about the project; not set for the root. */
+  project?: ProjectFiles | undefined;
 }
 
-export interface RepoInspection {
-  commit: string;
-  /** Names of lockfiles present at the repository root. */
+/** The files of one directory that say how the project in it is installed. */
+export interface ProjectFiles {
+  /** Names of lockfiles present in the directory. */
   lockfiles: string[];
   /** pnpm `lockfileVersion`, npm `lockfileVersion`, Yarn `__metadata` presence, when readable. */
   lockfileDetails: {
@@ -39,8 +41,13 @@ export interface RepoInspection {
   nodeVersionFiles: Record<string, string>;
   hasYarnrcYml: boolean;
   hasPnpmWorkspace: boolean;
-  /** lerna.json at the root: a workspace even without npm `workspaces`. */
+  /** lerna.json: a workspace even without npm `workspaces`. */
   hasLernaJson: boolean;
+}
+
+/** The project files are those of the repository root. */
+export interface RepoInspection extends ProjectFiles {
+  commit: string;
   hasSubmodules: boolean;
   packages: PackageInfo[];
   /** Text of the release workflow file, when a path was known and the file exists. */
@@ -96,6 +103,24 @@ function parsePolicyFile(value: unknown, dir: string): PolicyFile | undefined {
   return { path, problem: POLICY_FILE_PROBLEMS.get(code) ?? POLICY_FILE_UNREADABLE };
 }
 
+function parseProjectFiles(value: Record<string, unknown>): ProjectFiles {
+  const details = isRecord(value.lockfileDetails) ? value.lockfileDetails : {};
+  return {
+    lockfiles: Array.isArray(value.lockfiles)
+      ? value.lockfiles.filter((entry): entry is string => typeof entry === "string")
+      : [],
+    lockfileDetails: {
+      pnpm: optionalString(details.pnpm),
+      npm: typeof details.npm === "number" ? details.npm : undefined,
+      yarnBerry: typeof details.yarnBerry === "boolean" ? details.yarnBerry : undefined,
+    },
+    nodeVersionFiles: stringRecord(value.nodeVersionFiles) ?? {},
+    hasYarnrcYml: value.hasYarnrcYml === true,
+    hasPnpmWorkspace: value.hasPnpmWorkspace === true,
+    hasLernaJson: value.hasLernaJson === true,
+  };
+}
+
 function parsePackage(value: unknown): PackageInfo {
   if (!isRecord(value) || typeof value.dir !== "string") {
     throw new InspectionError("package entry is malformed");
@@ -126,6 +151,7 @@ function parsePackage(value: unknown): PackageInfo {
       ? value.lockfiles.filter((entry): entry is string => typeof entry === "string")
       : undefined,
     ...(policy ? { policy } : {}),
+    ...(isRecord(value.project) ? { project: parseProjectFiles(value.project) } : {}),
   };
 }
 
@@ -140,22 +166,10 @@ export function parseInspection(json: unknown): RepoInspection {
   if (!Array.isArray(json.packages)) {
     throw new InspectionError("inspection has no packages list");
   }
-  const details = isRecord(json.lockfileDetails) ? json.lockfileDetails : {};
   const rootPolicy = parsePolicyFile(json.rootPolicy, ".");
   return {
     commit: json.commit,
-    lockfiles: Array.isArray(json.lockfiles)
-      ? json.lockfiles.filter((entry): entry is string => typeof entry === "string")
-      : [],
-    lockfileDetails: {
-      pnpm: optionalString(details.pnpm),
-      npm: typeof details.npm === "number" ? details.npm : undefined,
-      yarnBerry: typeof details.yarnBerry === "boolean" ? details.yarnBerry : undefined,
-    },
-    nodeVersionFiles: stringRecord(json.nodeVersionFiles) ?? {},
-    hasYarnrcYml: json.hasYarnrcYml === true,
-    hasPnpmWorkspace: json.hasPnpmWorkspace === true,
-    hasLernaJson: json.hasLernaJson === true,
+    ...parseProjectFiles(json),
     hasSubmodules: json.hasSubmodules === true,
     packages: json.packages.map(parsePackage),
     workflow: typeof json.workflow === "string" ? json.workflow : null,

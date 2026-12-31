@@ -1,9 +1,42 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
+import { Header } from "tar";
 import { describe, expect, it } from "vitest";
 import { fixtureDir, listFiles, packFixture, rawTar } from "../../test/tarballs.js";
 import { readTarball } from "./tarball.js";
+
+/** A PAX header with one record, or a GNU long name: they describe the entry after them. */
+function meta(
+  type: "ExtendedHeader" | "GlobalExtendedHeader" | "NextFileHasLongPath",
+  body: string,
+) {
+  const header = Buffer.alloc(512);
+  new Header({ path: "meta", type, size: body.length, mode: 0o644, mtime: new Date(0) }).encode(
+    header,
+    0,
+  );
+  const padded = Buffer.alloc(Math.ceil(body.length / 512) * 512);
+  padded.write(body, "latin1");
+  return Buffer.concat([header, padded]);
+}
+
+function pax(
+  key: string,
+  value: string,
+  type: "ExtendedHeader" | "GlobalExtendedHeader" = "ExtendedHeader",
+) {
+  // "<length> key=value\n", where the length counts its own digits.
+  const rest = ` ${key}=${value}\n`;
+  let length = rest.length;
+  while (length !== rest.length + String(length).length) {
+    length = rest.length + String(length).length;
+  }
+  return meta(type, `${length}${rest}`);
+}
+
+const gnuLongName = (name: string) => meta("NextFileHasLongPath", `${name}\0`);
 
 describe("readTarball", () => {
   it("reads the clean fixture: paths, hashes, content, prefix", async () => {
@@ -139,5 +172,85 @@ describe("readTarball", () => {
       expect(contents.entries.size).toBe(0);
       expect(contents.problems).toEqual(["TAR_BAD_ARCHIVE: Unrecognized archive format"]);
     }
+  });
+
+  it("reports entries after an empty block, which npm 10 would install", () => {
+    const end = Buffer.alloc(1024);
+    const visible = rawTar([{ path: "package/a.js", content: "a" }]).subarray(0, -end.length);
+    const hidden = rawTar([{ path: "package/hidden.js", content: "h" }]);
+    const contents = readTarball(gzipSync(Buffer.concat([visible, end.subarray(512), hidden])));
+    expect([...contents.entries.keys()]).toEqual(["a.js"]);
+    expect(contents.problems).toEqual([
+      "data after the end of the archive, which some tar programs read as files",
+    ]);
+  });
+
+  it("accepts any amount of empty padding after the archive", () => {
+    const archive = rawTar([{ path: "package/a.js", content: "a" }]);
+    for (const padding of [0, 512, 10_240, 100]) {
+      const contents = readTarball(Buffer.concat([archive, Buffer.alloc(padding)]));
+      expect(contents.problems).toEqual([]);
+    }
+  });
+
+  // Each of these moves the place where the next header is read, or names the file twice. Tar
+  // programs disagree about them, so none may pass as a readable archive.
+  it.each([
+    ["two PAX headers for one entry", [pax("size", "1"), pax("path", "package/b.js")]],
+    ["a GNU long name after a PAX header", [pax("size", "1"), gnuLongName("package/b.js")]],
+    ["a size in a global PAX header", [pax("size", "1", "GlobalExtendedHeader")]],
+    ["a PAX size of Infinity", [pax("size", "Infinity")]],
+    ["a PAX size with an exponent", [pax("size", "1e0")]],
+    ["a hexadecimal PAX size", [pax("size", "0x1")]],
+    ["a negative PAX size", [pax("size", "-1")]],
+  ])("refuses to guess about %s", (_, meta) => {
+    const file = rawTar([{ path: "package/a.js", content: "a" }]);
+    const contents = readTarball(Buffer.concat([...meta, file]));
+    expect(contents.problems.join()).toContain("unreadable archive: TAR_BAD_ARCHIVE");
+  });
+
+  it("uses a PAX path and size that are clear", () => {
+    const file = rawTar([{ path: "package/a.js", content: "a" }]);
+    const contents = readTarball(
+      Buffer.concat([pax("path", `package/${"d/".repeat(80)}b.js`), file]),
+    );
+    expect([...contents.entries.keys()]).toEqual([`${"d/".repeat(80)}b.js`]);
+    expect(contents.problems).toEqual([]);
+  });
+
+  it("leaves out a file that the archive cuts short", () => {
+    const whole = rawTar([
+      { path: "package/a.js", content: "a" },
+      { path: "package/b.js", content: "b".repeat(600) },
+    ]);
+    const contents = readTarball(whole.subarray(0, 512 * 3 + 100));
+    expect([...contents.entries.keys()]).toEqual(["a.js"]);
+    expect(contents.problems.join()).toContain('"package/b.js" is cut short: 100 of 600 bytes');
+  });
+
+  it("reports an entry of an unknown type instead of skipping it", () => {
+    const archive = rawTar([{ path: "package/a.js", content: "a" }]);
+    archive.write("Z", 156, "latin1");
+    archive.fill(" ", 148, 156);
+    const sum = archive.subarray(0, 512).reduce((total, byte) => total + byte, 0);
+    archive.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, "latin1");
+    expect(readTarball(archive).problems.join()).toContain("unsupported entry type");
+  });
+
+  it("stops a compressed archive that is larger than the limits allow", () => {
+    const bomb = gzipSync(Buffer.alloc(3 * 1024 * 1024));
+    const contents = readTarball(bomb, {
+      maxEntries: 10,
+      maxTotalBytes: 1024,
+      maxFileBytesInMemory: 1024,
+    });
+    expect(contents.entries.size).toBe(0);
+    expect(contents.limitReached).toBe(true);
+    expect(contents.problems.join()).toMatch(/decompressed archive is larger than \d+ bytes/);
+  });
+
+  it("reports a damaged gzip stream", () => {
+    const damaged = gzipSync(rawTar([{ path: "package/a.js", content: "a" }])).subarray(0, 60);
+    expect(readTarball(damaged).problems.join()).toContain("unreadable archive");
   });
 });

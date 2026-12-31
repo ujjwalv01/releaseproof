@@ -1,7 +1,7 @@
 import { ToolError } from "../errors.js";
 import { type Policy, parsePolicy } from "../policy/policy.js";
 import { isPackageName } from "../registry/spec.js";
-import type { PackageInfo, RepoInspection } from "./inspect.js";
+import type { PackageInfo, ProjectFiles, RepoInspection } from "./inspect.js";
 
 export const WORK_DIR = "/work";
 export const REPO_DIR = "/work/repo";
@@ -216,6 +216,70 @@ function policyFor(
 
 export type PlanResult = { ok: true; plan: BuildPlan } | { ok: false; reason: string };
 
+/** The directory whose lockfile and package manager install a package. */
+interface Project {
+  /** Relative to the repository root, "." for the root itself. */
+  dir: string;
+  /** Its package.json; a repository root can have none. */
+  root: PackageInfo | undefined;
+  files: ProjectFiles;
+}
+
+/** A directory the inspection left out because it has none of these files. */
+const NO_PROJECT_FILES: ProjectFiles = {
+  lockfiles: [],
+  lockfileDetails: {},
+  nodeVersionFiles: {},
+  hasYarnrcYml: false,
+  hasPnpmWorkspace: false,
+  hasLernaJson: false,
+};
+
+/**
+ * The project a package belongs to. Usually that is the repository root, but a repository
+ * with several languages often keeps its JavaScript in a folder of its own (`js/`), with the
+ * workspace, the lockfile and the package manager there. The nearest such folder above the
+ * package wins, as it does for the package managers themselves.
+ */
+function findProject(inspection: RepoInspection, pkg: PackageInfo): Project {
+  const byDir = new Map(inspection.packages.map((entry) => [entry.dir, entry]));
+  const top = byDir.get(".");
+  const parts = pkg.dir === "." ? [] : pkg.dir.split("/");
+  for (let depth = parts.length; depth > 0; depth--) {
+    const dir = parts.slice(0, depth).join("/");
+    const root = byDir.get(dir);
+    if (!root) {
+      continue;
+    }
+    const files = root.project ?? NO_PROJECT_FILES;
+    const isWorkspace = root.hasWorkspaces || files.hasPnpmWorkspace || files.hasLernaJson;
+    // Without a lockfile it can also be a leftover of a repository that installs at the root.
+    if (isWorkspace && (files.lockfiles.length > 0 || !top)) {
+      return { dir, root, files };
+    }
+  }
+  const nothingAtTheRoot =
+    !top &&
+    inspection.lockfiles.length === 0 &&
+    !inspection.hasPnpmWorkspace &&
+    !inspection.hasLernaJson;
+  if (nothingAtTheRoot && pkg.project) {
+    return { dir: pkg.dir, root: pkg, files: pkg.project };
+  }
+  return { dir: ".", root: top, files: inspection };
+}
+
+/** Node version files by their path in the repository, the way a workflow names them. */
+function nodeVersionFilesByPath(inspection: RepoInspection): Record<string, string> {
+  const files = { ...inspection.nodeVersionFiles };
+  for (const { dir, project } of inspection.packages) {
+    for (const [name, contents] of Object.entries(project?.nodeVersionFiles ?? {})) {
+      files[`${dir}/${name}`] = contents;
+    }
+  }
+  return files;
+}
+
 const NODE_CODENAMES: Record<string, number> = {
   fermium: 14,
   gallium: 16,
@@ -289,11 +353,13 @@ function nodeFromWorkflow(
 function chooseNode(
   inspection: RepoInspection,
   pkg: PackageInfo,
-  root: PackageInfo | undefined,
+  project: Project,
   overrides: PlanOverrides,
   warnings: string[],
   policy?: PolicyUse | undefined,
 ): { major: number; source: string } {
+  const { root } = project;
+  const versionFiles = nodeVersionFilesByPath(inspection);
   const fromPolicy = policy?.policy.build.node;
   if (overrides.nodeMajor !== undefined) {
     if (fromPolicy !== undefined) {
@@ -306,7 +372,7 @@ function chooseNode(
     return { major: fromPolicy, source: `${policy.file} in the source` };
   }
   if (inspection.workflow) {
-    const fromWorkflow = nodeFromWorkflow(inspection.workflow, inspection.nodeVersionFiles);
+    const fromWorkflow = nodeFromWorkflow(inspection.workflow, versionFiles);
     if (fromWorkflow) {
       return fromWorkflow;
     }
@@ -320,22 +386,25 @@ function chooseNode(
     }
     return chosen;
   };
-  for (const name of [".nvmrc", ".node-version"]) {
-    const contents = inspection.nodeVersionFiles[name];
-    if (contents === undefined) {
-      continue;
+  // The project's own files first, then those of the repository root.
+  for (const prefix of project.dir === "." ? [""] : [`${project.dir}/`, ""]) {
+    for (const name of [`${prefix}.nvmrc`, `${prefix}.node-version`]) {
+      const contents = versionFiles[name];
+      if (contents === undefined) {
+        continue;
+      }
+      const resolved = resolveNodeSpec(contents, name);
+      if (resolved) {
+        return finish(resolved);
+      }
+      unreadable.push({ name, value: (contents.trim().split(/\r?\n/)[0] ?? "").slice(0, 40) });
     }
-    const resolved = resolveNodeSpec(contents, name);
-    if (resolved) {
-      return finish(resolved);
+    const tool = versionFiles[`${prefix}.tool-versions`];
+    const toolLine = tool ? /^node(?:js)?\s+(\S+)/m.exec(tool)?.[1] : undefined;
+    const toolMajor = toolLine ? parseNodeMajor(toolLine) : undefined;
+    if (toolMajor !== undefined) {
+      return finish({ major: toolMajor, source: `${prefix}.tool-versions` });
     }
-    unreadable.push({ name, value: (contents.trim().split(/\r?\n/)[0] ?? "").slice(0, 40) });
-  }
-  const tool = inspection.nodeVersionFiles[".tool-versions"];
-  const toolLine = tool ? /^node(?:js)?\s+(\S+)/m.exec(tool)?.[1] : undefined;
-  const toolMajor = toolLine ? parseNodeMajor(toolLine) : undefined;
-  if (toolMajor !== undefined) {
-    return finish({ major: toolMajor, source: ".tool-versions" });
   }
   for (const [info, label] of [
     [pkg, "volta.node"],
@@ -385,9 +454,8 @@ function parsePackageManagerField(field: string): PackageManager | undefined {
 }
 
 function chooseManager(
-  inspection: RepoInspection,
+  { dir, root, files }: Project,
   pkg: PackageInfo,
-  root: PackageInfo | undefined,
   warnings: string[],
 ): PackageManager | { unsupported: string } {
   for (const field of [pkg.packageManager, root?.packageManager]) {
@@ -411,12 +479,13 @@ function chooseManager(
       };
     }
   }
-  const lock = new Set(inspection.lockfiles);
+  const lock = new Set(files.lockfiles);
+  const at = dir === "." ? "" : `${dir}/`;
   if (lock.has("bun.lock") || lock.has("bun.lockb")) {
     return { unsupported: "bun lockfiles are not supported yet" };
   }
   if (lock.has("pnpm-lock.yaml")) {
-    const version = inspection.lockfileDetails.pnpm;
+    const version = files.lockfileDetails.pnpm;
     const spec =
       version === "5.3"
         ? "pnpm@6"
@@ -425,16 +494,20 @@ function chooseManager(
           : version === "6.0"
             ? "pnpm@8"
             : "pnpm@10";
-    return { name: "pnpm", spec, source: `pnpm-lock.yaml (lockfileVersion ${version ?? "?"})` };
+    return {
+      name: "pnpm",
+      spec,
+      source: `${at}pnpm-lock.yaml (lockfileVersion ${version ?? "?"})`,
+    };
   }
   if (lock.has("yarn.lock")) {
-    const berry = inspection.lockfileDetails.yarnBerry || inspection.hasYarnrcYml;
+    const berry = files.lockfileDetails.yarnBerry || files.hasYarnrcYml;
     return berry
-      ? { name: "yarn-berry", spec: "yarn@4", source: "yarn.lock (Berry format)" }
-      : { name: "yarn-classic", spec: "yarn@1", source: "yarn.lock (classic format)" };
+      ? { name: "yarn-berry", spec: "yarn@4", source: `${at}yarn.lock (Berry format)` }
+      : { name: "yarn-classic", spec: "yarn@1", source: `${at}yarn.lock (classic format)` };
   }
   if (lock.has("package-lock.json") || lock.has("npm-shrinkwrap.json")) {
-    return { name: "npm", spec: undefined, source: "package-lock.json" };
+    return { name: "npm", spec: undefined, source: `${at}package-lock.json` };
   }
   warnings.push("no lockfile found: dependency versions are not pinned, so the rebuild may drift");
   return { name: "npm", spec: undefined, source: "default (no lockfile)" };
@@ -508,8 +581,9 @@ export function planBuild(input: PlanInput): PlanResult {
     );
   }
 
-  const root = inspection.packages.find((candidate) => candidate.dir === ".");
-  const manager = chooseManager(inspection, pkg, root, warnings);
+  const project = findProject(inspection, pkg);
+  const { root, files } = project;
+  const manager = chooseManager(project, pkg, warnings);
   if ("unsupported" in manager) {
     return { ok: false, reason: manager.unsupported };
   }
@@ -518,13 +592,15 @@ export function planBuild(input: PlanInput): PlanResult {
   }
 
   const policy = policyFor(inspection, pkg, input.usePolicy !== false);
-  const node = chooseNode(inspection, pkg, root, overrides, warnings, policy);
+  const node = chooseNode(inspection, pkg, project, overrides, warnings, policy);
   const image = overrides.image ?? `node:${node.major}-bookworm`;
-  const rootDir = root ? REPO_DIR : `${REPO_DIR}/${pkg.dir}`;
+  const installDir = root ? project.dir : pkg.dir;
+  const rootDir = installDir === "." ? REPO_DIR : `${REPO_DIR}/${installDir}`;
   const pkgDir = pkg.dir === "." ? REPO_DIR : `${REPO_DIR}/${pkg.dir}`;
   const isWorkspace =
-    Boolean(root?.hasWorkspaces || inspection.hasPnpmWorkspace || inspection.hasLernaJson) &&
-    pkg.dir !== ".";
+    Boolean(root?.hasWorkspaces || files.hasPnpmWorkspace || files.hasLernaJson) &&
+    pkg.dir !== project.dir;
+  const rootLabel = project.dir === "." ? "the root" : project.dir;
 
   let install: Command | undefined;
   let rebuildDeps: Command | undefined;
@@ -558,7 +634,7 @@ export function planBuild(input: PlanInput): PlanResult {
       };
       break;
     default: {
-      const hasLock = inspection.lockfiles.some(
+      const hasLock = files.lockfiles.some(
         (name) => name === "package-lock.json" || name === "npm-shrinkwrap.json",
       );
       install = {
@@ -633,7 +709,7 @@ export function planBuild(input: PlanInput): PlanResult {
             ? { argv: managerArgv(manager, "run", "build"), cwd: rootDir }
             : { argv: managerArgv(manager, "run", "build"), cwd: pkgDir };
     }
-    buildSource = `"build" script of ${pkg.dir === "." ? "the package" : pkg.dir}${build.cwd === rootDir && pkg.dir !== "." ? " (run from the root)" : ""}`;
+    buildSource = `"build" script of ${pkg.dir === "." ? "the package" : pkg.dir}${build.cwd === rootDir && pkgDir !== rootDir ? ` (run from ${rootLabel})` : ""}`;
   } else if (isWorkspace && root?.scripts?.build) {
     // "lerna run tsc" at the root names the per-package script; run just ours.
     const lernaScript = /^lerna run (\S+)/.exec(root.scripts.build)?.[1];
@@ -642,7 +718,8 @@ export function planBuild(input: PlanInput): PlanResult {
       buildSource = `"${lernaScript}" script of ${pkg.dir} (named by the root lerna build)`;
     } else {
       build = { argv: managerArgv(manager, "run", "build"), cwd: rootDir };
-      buildSource = 'root "build" script';
+      buildSource =
+        project.dir === "." ? 'root "build" script' : `"build" script of ${project.dir}`;
     }
   } else {
     build = undefined;

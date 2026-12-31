@@ -356,7 +356,7 @@ not make a check air-gapped, disable the rebuild's networked stages or skip Reko
 | Release registry | `registry.npmjs.org` by default, or the host chosen with `--registry`, for metadata, tarballs, attestations and signing keys; redirects may contact a CDN | No flag disables these requests. `--registry` changes the registry, not whether it is contacted. |
 | Source clone | `github.com` for the source commit; submodules may name additional hosts | No flag disables the clone when there is a source to rebuild. |
 | Docker image pulls | The image's registry (Docker Hub for the default `node:<major>-bookworm` image), including its authentication and download hosts | No flag disables image pulls. `--image` selects an image, not an offline mode. |
-| Dependency install | Registries and other dependency URLs in the project's configuration / lockfile; Corepack also downloads the package manager version the project pins (pnpm, Yarn, or npm when `packageManager` names npm) | No flag disables network for the install stage. It is skipped only when the build planner finds it unnecessary. |
+| Dependency install | Registries and other dependency URLs in the project's configuration / lockfile; Corepack also downloads the package manager version the project pins (pnpm, Yarn, or npm when `packageManager` names npm). On Node 25 and later, which have no Corepack, Corepack itself comes from `registry.npmjs.org` | No flag disables network for the install stage. It is skipped only when the build planner finds it unnecessary. |
 | Staged provenance lookup | `rekor.sigstore.dev`, sent the tarball's SHA-512 when staged provenance is missing and `--repo` is supplied | `--no-rekor` skips this lookup; `--offline` does not. |
 
 The exact host list depends on the registry, image, repository and lockfile, including their
@@ -483,6 +483,8 @@ package, do not open a public issue; follow [SECURITY.md](../SECURITY.md).
 - **Yarn**, classic and Berry. The planner supports both, but no real Yarn project has been
   rebuilt end to end yet (tracked in #16).
 - **Lerna** monorepos, also without npm workspaces.
+- A workspace in a folder of a larger repository, such as `js/` next to `python/`: the nearest
+  folder above the package with a workspace and a lockfile is where the install runs.
 
 The package manager comes from the `packageManager` field or the lockfile and is run through
 Corepack. Anything else, such as bun (tracked in #15), ends in `COULD NOT VERIFY` with a

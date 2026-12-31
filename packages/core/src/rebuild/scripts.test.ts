@@ -132,6 +132,20 @@ describe("tool version reporting", () => {
 });
 
 describe("tool shims and version override", () => {
+  it("installs an exact Corepack into the volume only when the image has none (Node 25+)", () => {
+    const script = renderInstallScript(plan);
+    const fallback = [
+      "if ! command -v corepack >/dev/null 2>&1; then",
+      "  npm install -g --prefix /work/home --ignore-scripts --registry https://registry.npmjs.org/ corepack@0.34.7",
+      "fi",
+    ].join("\n");
+    expect(script).toContain(fallback);
+    expect(script.indexOf(fallback)).toBeLessThan(script.indexOf("corepack enable"));
+    // The build stage has no network: it must use what the install stage left in the volume.
+    expect(renderBuildScript(plan)).not.toContain("npm install");
+    expect(renderBuildScript(plan)).toContain('export PATH="/work/home/bin:$PATH"');
+  });
+
   it("installs Corepack shims for pnpm/yarn plans during the networked install stage", () => {
     const script = renderInstallScript(plan);
     expect(script).toContain("corepack enable --install-directory /work/home/bin");
@@ -170,13 +184,13 @@ describe("per-package install", () => {
   });
 });
 
-describe("INSPECT_JS run against a real git repository: policy files (#244)", () => {
+describe("INSPECT_JS run against a real git repository", () => {
   // The script needs git and a POSIX file system for the symlink case.
   const posix = process.platform !== "win32";
 
   function inspect(files: Record<string, string | { symlinkTo: string }>): {
     rootPolicy?: unknown;
-    packages: Array<{ dir: string; policy?: unknown }>;
+    packages: Array<{ dir: string; policy?: unknown; project?: unknown }>;
   } {
     const dir = mkdtempSync(path.join(tmpdir(), "releaseproof-inspect-"));
     try {
@@ -287,6 +301,55 @@ describe("INSPECT_JS run against a real git repository: policy files (#244)", ()
     expect(copied.length + skipped.length).toBe(70);
     expect(copied.length).toBeGreaterThan(60);
     expect(skipped.length).toBeGreaterThan(0);
+  });
+
+  it("reports the lockfile, workspace and Node version files of a folder", () => {
+    const out = inspect({
+      "README.md": "no package.json at the root",
+      "js/package.json": '{"name":"tooling","private":true}',
+      "js/pnpm-lock.yaml": `lockfileVersion: '9.0'\n${"# pad\n".repeat(5_000)}`,
+      "js/pnpm-workspace.yaml": 'packages:\n  - "packages/*"\n',
+      "js/.nvmrc": "24\n",
+      "js/packages/a/package.json": '{"name":"a","version":"1.0.0"}',
+      "web/package.json": '{"name":"web","version":"1.0.0"}',
+      "web/yarn.lock": "# generated\n\n__metadata:\n  version: 8\n",
+      "web/.yarnrc.yml": "nodeLinker: node-modules\n",
+    });
+    const parsed = parseInspection(out);
+    expect(parsed).toMatchObject({ lockfiles: [], hasPnpmWorkspace: false, nodeVersionFiles: {} });
+    const byDir = new Map(parsed.packages.map((pkg) => [pkg.dir, pkg.project]));
+    expect(byDir.get("js")).toEqual({
+      lockfiles: ["pnpm-lock.yaml"],
+      lockfileDetails: { pnpm: "9.0" },
+      nodeVersionFiles: { ".nvmrc": "24\n" },
+      hasYarnrcYml: false,
+      hasPnpmWorkspace: true,
+      hasLernaJson: false,
+    });
+    expect(byDir.get("js/packages/a")).toBeUndefined();
+    expect(byDir.get("web")).toMatchObject({
+      lockfiles: ["yarn.lock"],
+      lockfileDetails: { yarnBerry: true },
+      hasYarnrcYml: true,
+    });
+  });
+
+  it("reports the root's files on the inspection itself, not on its package", () => {
+    const parsed = parseInspection(
+      inspect({
+        "package.json": '{"name":"tiny","version":"1.0.0"}',
+        "package-lock.json": '{"name":"tiny","lockfileVersion":3}',
+        "lerna.json": "{}",
+        ".tool-versions": "nodejs 22.1.0\n",
+      }),
+    );
+    expect(parsed).toMatchObject({
+      lockfiles: ["package-lock.json"],
+      lockfileDetails: { npm: 3 },
+      nodeVersionFiles: { ".tool-versions": "nodejs 22.1.0\n" },
+      hasLernaJson: true,
+    });
+    expect(parsed.packages[0]?.project).toBeUndefined();
   });
 });
 
