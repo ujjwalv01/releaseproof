@@ -16,27 +16,17 @@ jobs:
             version: 0.244.0
             source: "@daytona/sdk"
             dir: dist/sdk-typescript
-            build: "cd .. && NPM_PKG_VERSION=0.244.0 yarn nx build sdk-typescript && cp sdk-typescript/README.legacy.md dist/sdk-typescript/README.md"
+            build: "cd .. && NPM_PKG_VERSION=0.244.0 NX_NO_CLOUD=true NX_DAEMON=false yarn nx build sdk-typescript && cp sdk-typescript/README.legacy.md dist/sdk-typescript/README.md"
           - package: "@daytona/sdk"
             version: 0.244.0
             source: ""
             dir: dist/sdk-typescript
-            build: "cd .. && NPM_PKG_VERSION=0.244.0 yarn nx build sdk-typescript"
+            build: "cd .. && NPM_PKG_VERSION=0.244.0 NX_NO_CLOUD=true NX_DAEMON=false yarn nx build sdk-typescript"
           - package: "@daytonaio/api-client"
             version: 0.244.0
             source: "@daytona/api-client"
             dir: dist/api-client
-            build: "cd .. && NPM_PKG_VERSION=0.244.0 yarn nx build api-client"
-          - package: "@daytonaio/sdk"
-            version: 0.244.0
-            source: ""
-            dir: ""
-            build: ""
-          - package: "@unocss/config"
-            version: 66.15.0
-            source: ""
-            dir: ""
-            build: ""
+            build: "cd .. && NPM_PKG_VERSION=0.244.0 NX_NO_CLOUD=true NX_DAEMON=false yarn nx build api-client"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,3 +41,7 @@ jobs:
           repo: ""
           commit: ""
           fail-on: never
+      - if: always()
+        run: jq -r '.rebuild.stages[]? | "=== \(.stage) exit \(.exitCode)", .output' releaseproof-report.json | grep -v YN00 | tail -150
+      - if: always()
+        run: jq '.diff | {changed, onlyInRelease, onlyInRebuild}' releaseproof-report.json | head -c 12000
