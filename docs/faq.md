@@ -515,7 +515,7 @@ with another README:
 npx releaseproof check @daytonaio/sdk@0.244.0 \
   --source-package @daytona/sdk \
   --pack-dir dist/sdk-typescript \
-  --build-command "cd .. && NPM_PKG_VERSION=0.244.0 yarn nx build sdk-typescript && cp sdk-typescript/README.legacy.md dist/sdk-typescript/README.md"
+  --build-command "cd .. && NPM_PKG_VERSION=0.244.0 NX_NO_CLOUD=true NX_DAEMON=false yarn nx build sdk-typescript && cp sdk-typescript/README.legacy.md dist/sdk-typescript/README.md"
 ```
 
 `--build-command` runs in the directory of the source package. The report shows both options
