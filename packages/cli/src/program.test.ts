@@ -44,6 +44,32 @@ describe("releaseproof CLI", () => {
     expect(output).toMatch(/^ {2}2 {2}COULD NOT VERIFY, or a tool error/m);
   });
 
+  it("shows usage examples before the exit codes in check --help", () => {
+    const check = createProgram().commands.find((command) => command.name() === "check");
+    let output = "";
+    check?.configureOutput({ writeOut: (s) => (output += s) }).outputHelp();
+    const start = output.indexOf("\nExamples:\n");
+    const end = output.indexOf("\nExit codes:\n");
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+
+    const examples = output.slice(start, end);
+    for (const command of [
+      "releaseproof check sigstore@5.0.0\n",
+      "releaseproof check <name>@<version> --repo https://github.com/<owner>/<repo> --commit <sha>\n",
+      "releaseproof check --stage <id> --repo https://github.com/<owner>/<repo> --commit <sha>\n",
+      "releaseproof check sigstore@5.0.0 --report report.json\n",
+      "releaseproof check sigstore@5.0.0 --json\n",
+    ]) {
+      expect(examples).toContain(`    ${command}`);
+    }
+
+    const known = check?.options.map((option) => option.long);
+    for (const option of examples.match(/--[a-z-]+/g) ?? []) {
+      expect(known).toContain(option);
+    }
+  });
+
   it("documents --tarball in check --help and parses it", () => {
     const check = createProgram().commands.find((command) => command.name() === "check");
     const help = check?.helpInformation().replace(/\s+/g, " ");

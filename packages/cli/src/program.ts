@@ -87,6 +87,22 @@ export function createProgram(): Command {
     .addHelpText(
       "after",
       `
+Examples:
+  A published version with provenance:
+    releaseproof check sigstore@5.0.0
+
+  No provenance: name the repository and the full commit SHA to rebuild from:
+    releaseproof check <name>@<version> --repo https://github.com/<owner>/<repo> --commit <sha>
+
+  A staged version, before you approve it (the id comes from "npm stage list"):
+    releaseproof check --stage <id> --repo https://github.com/<owner>/<repo> --commit <sha>
+
+  Also write the full JSON report to a file:
+    releaseproof check sigstore@5.0.0 --report report.json
+
+  JSON on stdout, for scripts:
+    releaseproof check sigstore@5.0.0 --json
+
 Exit codes:
   ${ExitCode.Match}  MATCHES SOURCE: rebuilt from the source and identical, nothing high or critical
   ${ExitCode.Differs}  DIFFERS FROM SOURCE: look at the findings before you approve
