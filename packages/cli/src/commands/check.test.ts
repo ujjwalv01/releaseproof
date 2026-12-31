@@ -333,6 +333,8 @@ describe("runCheckCommand with --no-rebuild", () => {
     [{ image: "node:22-bookworm" }, "--image"],
     [{ node: "22" }, "--node"],
     [{ buildCommand: "npm run build" }, "--build-command"],
+    [{ sourcePackage: "@new/name" }, "--source-package"],
+    [{ packDir: "dist" }, "--pack-dir"],
     [{ memory: "6g" }, "--memory"],
     [{ keepVolume: true }, "--keep-volume"],
   ])("is a usage error together with %j", async (extra, flag) => {

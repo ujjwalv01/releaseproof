@@ -232,6 +232,8 @@ describe("parseInputs with a stage id", () => {
     ],
     [{ image: "node:22-bookworm" }, '"image" must be empty'],
     [{ "build-command": "npm run build" }, '"build-command" must be empty'],
+    [{ "source-package": "@new/name" }, '"source-package" must be empty'],
+    [{ "pack-dir": "dist" }, '"pack-dir" must be empty'],
     [{ memory: "6g" }, '"memory" must be empty'],
     [
       { node: "22", memory: "6g" },

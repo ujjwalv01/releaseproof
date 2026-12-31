@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,6 +11,7 @@ import {
   renderBuildScript,
   renderCommand,
   renderInstallScript,
+  SET_MANIFEST_JS,
   shellQuote,
 } from "./scripts.js";
 
@@ -286,5 +287,67 @@ describe("INSPECT_JS run against a real git repository: policy files (#244)", ()
     expect(copied.length + skipped.length).toBe(70);
     expect(copied.length).toBeGreaterThan(60);
     expect(skipped.length).toBeGreaterThan(0);
+  });
+});
+
+describe("renderBuildScript: a renamed package from a generated directory", () => {
+  const packDir = `${REPO_DIR}/dist/sdk`;
+  const renamed: BuildPlan = {
+    ...plan,
+    packDir,
+    pack: { argv: ["npm", "pack", "--pack-destination", OUT_DIR], cwd: packDir },
+    setVersion: "2.0.0",
+    setVersionDir: `${REPO_DIR}/packages/core`,
+    packedManifest: { name: "@old/core", version: "2.0.0" },
+  };
+
+  it("sets the version in the source before the build, the name in the package after it", () => {
+    const script = renderBuildScript(renamed);
+    const at = (text: string) => {
+      const index = script.indexOf(text);
+      expect(index, text).toBeGreaterThan(-1);
+      return index;
+    };
+    const version = at("cd '/work/repo/packages/core' && 'npm' 'pkg' 'set' 'version=2.0.0'");
+    const build = at("'run' 'build'");
+    const name = at("cd '/work/repo/dist/sdk' && 'node' '-e'");
+    const pack = at("cd '/work/repo/dist/sdk' && 'npm' 'pack'");
+    expect(version).toBeLessThan(build);
+    expect(build).toBeLessThan(name);
+    expect(name).toBeLessThan(pack);
+    expect(script).toContain("'--' '@old/core' '2.0.0'");
+  });
+
+  it("runs nothing extra for an ordinary package", () => {
+    expect(renderBuildScript(plan)).not.toContain("'node' '-e'");
+  });
+
+  function setManifest(text: string, ...args: [string, string]): string {
+    const dir = mkdtempSync(path.join(tmpdir(), "releaseproof-manifest-"));
+    try {
+      writeFileSync(path.join(dir, "package.json"), text);
+      execFileSync(process.execPath, ["-e", SET_MANIFEST_JS, "--", ...args], { cwd: dir });
+      return readFileSync(path.join(dir, "package.json"), "utf8");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("changes only the name and the version, and keeps the file's formatting", () => {
+    const manifest = { name: "@new/sdk", version: "0.0.0", files: ["esm"], x: { y: "é" } };
+    const after = { ...manifest, name: "@old/sdk" };
+    for (const indent of [2, 4, "\t", 0]) {
+      for (const end of ["", "\n"]) {
+        expect(setManifest(JSON.stringify(manifest, null, indent) + end, "@old/sdk", "")).toBe(
+          JSON.stringify(after, null, indent) + end,
+        );
+      }
+    }
+    expect(JSON.parse(setManifest('{"name":"a","version":"0.0.0"}', "", "1.2.3"))).toEqual({
+      name: "a",
+      version: "1.2.3",
+    });
+    // A name that looks like a flag of node stays a name.
+    expect(JSON.parse(setManifest('{"name":"a"}', "--eval", ""))).toEqual({ name: "--eval" });
   });
 });

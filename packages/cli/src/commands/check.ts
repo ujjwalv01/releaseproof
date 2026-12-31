@@ -10,6 +10,8 @@ import {
   formatVerificationSummary,
   parseMemoryLimit,
   parseNodeMajorOption,
+  parsePackDirOption,
+  parseSourcePackageOption,
   renderMarkdown,
   runCheck,
   ToolError,
@@ -29,6 +31,8 @@ export interface CheckCommandOptions {
   image?: string | undefined;
   node?: string | undefined;
   buildCommand?: string | undefined;
+  sourcePackage?: string | undefined;
+  packDir?: string | undefined;
   memory?: string | undefined;
   offline?: boolean | undefined;
   /** False with --no-rekor. */
@@ -109,6 +113,8 @@ function rejectRebuildOptions(options: CheckCommandOptions): void {
     options.image !== undefined ? "--image" : "",
     options.node !== undefined ? "--node" : "",
     options.buildCommand !== undefined ? "--build-command" : "",
+    options.sourcePackage !== undefined ? "--source-package" : "",
+    options.packDir !== undefined ? "--pack-dir" : "",
     options.memory !== undefined ? "--memory" : "",
     options.keepVolume ? "--keep-volume" : "",
   ].filter((flag) => flag !== "");
@@ -240,6 +246,8 @@ export async function runCheckCommand(
       image: options.image === undefined ? undefined : validateImageReference(options.image),
       nodeMajor: parseNodeMajorOption(options.node),
       buildCommand: options.buildCommand,
+      sourcePackage: parseSourcePackageOption(options.sourcePackage),
+      packDir: parsePackDirOption(options.packDir),
       memory: parseMemoryLimit(options.memory),
       offline: options.offline,
       rekor: options.rekor,

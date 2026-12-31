@@ -56,6 +56,10 @@ export interface CheckOptions {
   image?: string | undefined;
   nodeMajor?: number | undefined;
   buildCommand?: string | undefined;
+  /** The package's name in the source, when it is published under another one. */
+  sourcePackage?: string | undefined;
+  /** Directory to pack, relative to the repository root, such as one the build creates. */
+  packDir?: string | undefined;
   /**
    * Use `releaseproof.json` from the source commit: its build settings, the repository it
    * names, and the differences it acknowledges. Defaults to true; false is `--no-policy`.
@@ -449,6 +453,8 @@ export async function runCheck(
           image: options.image,
           nodeMajor: options.nodeMajor,
           buildCommand: options.buildCommand,
+          sourcePackage: options.sourcePackage,
+          packDir: options.packDir,
         },
         usePolicy: options.policy,
         keepVolume: options.keepVolume,

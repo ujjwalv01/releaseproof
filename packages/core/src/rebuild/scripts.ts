@@ -122,6 +122,19 @@ function toolSetup(plan: BuildPlan): string {
   ].join("\n");
 }
 
+/**
+ * Sets the name and version of the package.json in the current directory the way a release
+ * step does with a line of Node.js, keeping its indentation and final newline, so that the
+ * comparison sees no difference that comes from here. `npm pkg set` would add a newline.
+ */
+export const SET_MANIFEST_JS = [
+  'const fs=require("node:fs"),[,name,version]=process.argv;',
+  'const text=fs.readFileSync("package.json","utf8"),json=JSON.parse(text);',
+  "if(name)json.name=name;if(version)json.version=version;",
+  'const indent=/^[{][\\r\\n]+([ \\t]+)/.exec(text)?.[1]??"";',
+  'fs.writeFileSync("package.json",JSON.stringify(json,null,indent)+(text.endsWith("\\n")?"\\n":""));',
+].join("");
+
 /** Stage 3 (no network): dependency scripts, build, pack; prints the tarball's sha256. */
 export function renderBuildScript(plan: BuildPlan): string {
   const lines = [
@@ -139,7 +152,7 @@ export function renderBuildScript(plan: BuildPlan): string {
     lines.push(
       renderCommand({
         argv: ["npm", "pkg", "set", `version=${plan.setVersion}`],
-        cwd: plan.packDir,
+        cwd: plan.setVersionDir ?? plan.packDir,
       }),
     );
   }
@@ -150,6 +163,16 @@ export function renderBuildScript(plan: BuildPlan): string {
   }
   if (plan.build) {
     lines.push(renderCommand(plan.build));
+  }
+  if (plan.packedManifest) {
+    // After the build: the code of a renamed package is built under its name in the source.
+    const { name = "", version = "" } = plan.packedManifest;
+    lines.push(
+      renderCommand({
+        argv: ["node", "-e", SET_MANIFEST_JS, "--", name, version],
+        cwd: plan.packDir,
+      }),
+    );
   }
   lines.push(
     renderCommand(plan.pack),

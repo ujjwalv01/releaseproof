@@ -292,13 +292,21 @@ describe("runCheck", () => {
         image: "node:24-bookworm",
         nodeMajor: 24,
         buildCommand: "make",
+        sourcePackage: "@new/name",
+        packDir: "dist/name",
         keepVolume: true,
       },
       deps,
     );
     expect(deps.calls.rebuild[0]).toMatchObject({
       options: {
-        overrides: { image: "node:24-bookworm", nodeMajor: 24, buildCommand: "make" },
+        overrides: {
+          image: "node:24-bookworm",
+          nodeMajor: 24,
+          buildCommand: "make",
+          sourcePackage: "@new/name",
+          packDir: "dist/name",
+        },
         keepVolume: true,
       },
     });

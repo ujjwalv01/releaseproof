@@ -15,6 +15,12 @@ const NAME_RE = /^(@[A-Za-z0-9-~][A-Za-z0-9-._~]*\/)?[A-Za-z0-9-~][A-Za-z0-9-._~
 const VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const BUILD_METADATA_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\+[0-9A-Za-z.-]+$/;
 
+/** Whether npm could have a package of this name. */
+export function isPackageName(name: string): boolean {
+  // `$` also matches before a final newline in JavaScript, so reject whitespace separately.
+  return name.length <= 214 && !/\s/.test(name) && NAME_RE.test(name);
+}
+
 /** Parses `<name>@<version>` where the version is exact. */
 export function parseSpec(input: string): PackageSpec {
   const at = input.lastIndexOf("@");

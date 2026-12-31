@@ -175,7 +175,9 @@ another ref a high one), `--registry <url>` to select the registry
 (default `https://registry.npmjs.org/`), `--token <token>` to provide a registry token
 (default: the `.npmrc` line for the registry's host; `NPM_TOKEN` and `NODE_AUTH_TOKEN` are
 only sent to `registry.npmjs.org`), `--node <major>` / `--image <image>` /
-`--build-command <cmd>` to override the build plan, `--memory <size>` for the container
+`--build-command <cmd>` to override the build plan, `--source-package <name>` and `--pack-dir <dir>`
+for a release that is [published under another name or from a generated
+directory](./docs/faq.md#what-if-the-package-has-another-name-in-its-source-or-is-published-from-a-generated-directory), `--memory <size>` for the container
 memory limit (default `4g`; big TypeScript builds may need more), `--json` for the full report on
 stdout (or `--format json`; `--format markdown` prints the Action's Markdown report instead,
 without the run link), `--report <path>` to also write the JSON report to a file (the path is taken as given and

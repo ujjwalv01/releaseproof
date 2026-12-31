@@ -197,7 +197,7 @@ and workflow, and does anything stand out), or where Docker is not available, su
 runners. It does not replace the check: a tampered file in a release with valid provenance is
 only found by rebuilding.
 
-`--image`, `--node`, `--build-command`, `--memory` and `--keep-volume` only configure the
+`--image`, `--node`, `--build-command`, `--source-package`, `--pack-dir`, `--memory` and `--keep-volume` only configure the
 rebuild; together with `--no-rebuild` they are a usage error.
 
 In the GitHub Action the input is `rebuild: "false"`. The verdict is then always
@@ -492,6 +492,37 @@ Only GitHub repositories can be rebuilt. The Node.js major is taken from the rel
 workflow's `node-version`, then `.nvmrc`, `.node-version`, `.tool-versions` and
 `engines.node`, defaulting to 22; override it with `--node`. Real packages that were checked,
 and their results, are listed in [docs/real-world-results.md](real-world-results.md).
+
+---
+
+## What if the package has another name in its source, or is published from a generated directory?
+
+Some projects change the name in the publish step, for example to keep an old scope alive, and
+some publish a directory that the build creates instead of the package's own. releaseproof
+does not guess either of them; you say it:
+
+- `--source-package <name>` is the package's name in the source. That package is built under
+  its own name, and only the packed `package.json` gets the name of the release, as a publish
+  step does.
+- `--pack-dir <dir>` is the directory to pack, relative to the repository root. Its
+  `package.json` is the one compared with the release. It also gets the released version when
+  the source has a different one.
+
+`@daytonaio/sdk` is `@daytona/sdk` in the source, published a second time under the old name
+with another README:
+
+```sh
+npx releaseproof check @daytonaio/sdk@0.244.0 \
+  --source-package @daytona/sdk \
+  --pack-dir dist/sdk-typescript \
+  --build-command "cd .. && NPM_PKG_VERSION=0.244.0 yarn nx build sdk-typescript && cp sdk-typescript/README.legacy.md dist/sdk-typescript/README.md"
+```
+
+`--build-command` runs in the directory of the source package. The report shows both options
+as informational findings (`rebuild-note`), because the verdict now also rests on what you
+said: a match means that the release is identical to **that** package, built that way. Look at
+the release workflow before you pass a name. In the GitHub Action the inputs are
+`source-package` and `pack-dir`.
 
 ---
 

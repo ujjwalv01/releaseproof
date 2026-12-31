@@ -83,7 +83,10 @@ timeout makes the rebuild `failed` with the stage name and log tail; the verdict
 
 **Package directory.** Among tracked `package.json` files (excluding `node_modules`), pick
 the one whose `name` equals the target; if several, prefer the matching `version`. None → fail
-("package not found in repository at this commit"). `private: true` → fail.
+("package not found in repository at this commit"). `private: true` → fail. `--source-package`
+replaces the name that is looked for, and `--pack-dir` the directory that is packed (a private
+source is then fine). Neither is guessed: the error only names packages that differ in the
+scope alone, because picking one would let a release borrow the source of another package.
 
 **Package manager**, in order: the `packageManager` field (package dir, then root) via
 Corepack; else the lockfile at the root (`pnpm-lock.yaml` → pnpm, `yarn.lock` → Yarn, Berry

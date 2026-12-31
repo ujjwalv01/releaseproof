@@ -92,11 +92,15 @@ an abbreviated SHA, tag name, or branch ref.
 depth, except those inside `node_modules`. Common causes include:
 
 - Passing the wrong `--repo` or an older/newer `--commit` before the package existed.
-- A package that was renamed or generated dynamically during release.
+- A package that the release workflow publishes under a new name. When the source has a package
+  that differs only in the scope, the message goes on and names it.
+- A package whose `package.json` is generated during the release.
 - A `package.json` that is not valid JSON at that commit; the inspection skips such files.
 
 **What to try:** Check the repository tree at that commit on GitHub to confirm where the
-package's `package.json` lives and verify `--repo` and `--commit`.
+package's `package.json` lives and verify `--repo` and `--commit`. If the release workflow
+renames the package, name the one in the source with `--source-package <name>`; see
+[another name or a generated directory](./faq.md#what-if-the-package-has-another-name-in-its-source-or-is-published-from-a-generated-directory).
 
 ---
 
@@ -122,7 +126,8 @@ publish. Some projects strip `"private": true` or generate a separate manifest i
 custom release script.
 
 **What to try:** Verify that `--commit` points to the exact release commit, or check whether the
-project publishes from a generated subdirectory.
+project publishes from a generated subdirectory. If it does, pass that directory with
+`--pack-dir <dir>`.
 
 ---
 

@@ -1,5 +1,6 @@
 import { ToolError } from "../errors.js";
 import { type Policy, parsePolicy } from "../policy/policy.js";
+import { isPackageName } from "../registry/spec.js";
 import type { PackageInfo, RepoInspection } from "./inspect.js";
 
 export const WORK_DIR = "/work";
@@ -40,6 +41,39 @@ export function parseNodeMajorOption(
   throw new ToolError(
     `${inputName} must be a Node.js major version such as 22, got ${JSON.stringify(value)}`,
   );
+}
+
+/** Shared CLI/Action validation for `--source-package`: a name npm could have. */
+export function parseSourcePackageOption(
+  value: string | undefined,
+  inputName = "--source-package",
+): string | undefined {
+  if (value === undefined) return undefined;
+  const name = value.trim();
+  if (!isPackageName(name)) {
+    throw new ToolError(
+      `${inputName} must be a package name such as @scope/name, without a version, got ${JSON.stringify(value)}`,
+    );
+  }
+  return name;
+}
+
+/** Shared CLI/Action validation for `--pack-dir`: a directory inside the repository. */
+export function parsePackDirOption(
+  value: string | undefined,
+  inputName = "--pack-dir",
+): string | undefined {
+  if (value === undefined) return undefined;
+  const parts = value.trim().replace(/^\.\//, "").replace(/\/$/, "").split("/");
+  if (
+    parts.some((part) => part === "" || part === "." || part === "..") ||
+    /[\\\p{Cc}]/u.test(value)
+  ) {
+    throw new ToolError(
+      `${inputName} must be a directory below the repository root, such as dist/my-package, got ${JSON.stringify(value)}`,
+    );
+  }
+  return parts.join("/");
 }
 
 export type PackageManagerName = "npm" | "pnpm" | "yarn-berry" | "yarn-classic";
@@ -89,7 +123,9 @@ export interface PolicyUse {
 
 export interface BuildPlan {
   packageDir: string;
+  /** The name of the release; `sourceName` is the one in the source when it is another. */
   packageName: string;
+  sourceName?: string | undefined;
   packageVersion: string | undefined;
   manager: PackageManager;
   nodeMajor: number;
@@ -105,12 +141,19 @@ export interface BuildPlan {
    * different one (release tooling such as semantic-release sets it at publish time).
    */
   setVersion?: string | undefined;
+  /** Where `setVersion` is applied, when that is not `packDir`. */
+  setVersionDir?: string | undefined;
+  /**
+   * What the release step writes into the packed package.json after the build: the new name
+   * of a renamed package, and the version when the directory is only made by the build.
+   */
+  packedManifest?: { name?: string | undefined; version?: string | undefined } | undefined;
   /** Runs dependency lifecycle scripts offline. Failure is logged, not fatal. */
   rebuildDeps: Command | undefined;
   build: Command | undefined;
   buildSource: string;
   pack: Command;
-  /** Directory that gets packed: the package dir or `publishConfig.directory`. */
+  /** Directory that gets packed: the package dir, `publishConfig.directory` or `--pack-dir`. */
   packDir: string;
   warnings: string[];
   /** Undefined when the commit has no policy file for this package. */
@@ -122,6 +165,10 @@ export interface PlanOverrides {
   nodeMajor?: number | undefined;
   /** Replaces the detected build command; run in the package directory with the image's shell. */
   buildCommand?: string | undefined;
+  /** The package's name in the source, when it is published under another one. */
+  sourcePackage?: string | undefined;
+  /** Directory to pack, relative to the repository root, such as one the build creates. */
+  packDir?: string | undefined;
 }
 
 export interface PlanInput {
@@ -399,6 +446,27 @@ function managerArgv(manager: PackageManager, ...args: string[]): string[] {
   return manager.spec ? ["corepack", manager.spec, ...args] : [tool, ...args];
 }
 
+/** The name without its scope. */
+function baseName(name: string): string {
+  return name.slice(name.indexOf("/") + 1);
+}
+
+/**
+ * Packages of the source that differ from the release only in the scope: the usual rename.
+ * Only a hint for the user. Taking one of them without being told would let a release borrow
+ * the source of another package.
+ */
+function renameHint(packages: PackageInfo[], name: string): string {
+  const similar = packages.filter(
+    (pkg) =>
+      pkg.name !== undefined && isPackageName(pkg.name) && baseName(pkg.name) === baseName(name),
+  );
+  const names = [...new Set(similar.map((pkg) => pkg.name))].sort().slice(0, 3);
+  return names.length === 0
+    ? ""
+    : `; the source has ${names.join(", ")}: if the release is that package under a new name, say so with --source-package`;
+}
+
 /** Decides exactly what the container will run. Pure: same inspection, same plan. */
 export function planBuild(input: PlanInput): PlanResult {
   const { inspection, target } = input;
@@ -406,11 +474,12 @@ export function planBuild(input: PlanInput): PlanResult {
   if (overrides.image !== undefined) validateImageReference(overrides.image);
   const warnings: string[] = [];
 
-  const candidates = inspection.packages.filter((pkg) => pkg.name === target.name);
+  const sourceName = overrides.sourcePackage ?? target.name;
+  const candidates = inspection.packages.filter((pkg) => pkg.name === sourceName);
   if (candidates.length === 0) {
     return {
       ok: false,
-      reason: `package ${target.name} was not found in the repository at this commit`,
+      reason: `package ${sourceName} was not found in the repository at this commit${overrides.sourcePackage ? "" : renameHint(inspection.packages, target.name)}`,
     };
   }
   const pkg =
@@ -420,15 +489,22 @@ export function planBuild(input: PlanInput): PlanResult {
     const dirs = candidates.map((candidate) => candidate.dir).join(", ");
     return {
       ok: false,
-      reason: `several package.json files are named ${target.name} (${dirs}) and none has version ${target.version}`,
+      reason: `several package.json files are named ${sourceName} (${dirs}) and none has version ${target.version}`,
     };
   }
-  if (pkg.private) {
-    return { ok: false, reason: `${target.name} at ${pkg.dir} is marked private` };
+  // A directory made by the build has a package.json of its own, which is the one published.
+  if (pkg.private && overrides.packDir === undefined) {
+    return { ok: false, reason: `${sourceName} at ${pkg.dir} is marked private` };
   }
   if (pkg.version !== target.version) {
     warnings.push(
       `repository has version ${pkg.version ?? "(none)"} at this commit, the release is ${target.version}`,
+    );
+  }
+
+  if (sourceName !== target.name) {
+    warnings.push(
+      `the source names the package ${sourceName}; it was rebuilt as ${target.name} because --source-package says so`,
     );
   }
 
@@ -527,7 +603,7 @@ export function planBuild(input: PlanInput): PlanResult {
         // --filter selects workspace projects; the workspace root itself is not one.
         build = isWorkspace
           ? {
-              argv: managerArgv(manager, "--filter", `${target.name}...`, "run", "build"),
+              argv: managerArgv(manager, "--filter", `${sourceName}...`, "run", "build"),
               cwd: rootDir,
             }
           : { argv: managerArgv(manager, "run", "build"), cwd: pkgDir };
@@ -541,7 +617,7 @@ export function planBuild(input: PlanInput): PlanResult {
                 "foreach",
                 "-Rt",
                 "--from",
-                target.name,
+                sourceName,
                 "run",
                 "build",
               ),
@@ -584,7 +660,15 @@ export function planBuild(input: PlanInput): PlanResult {
 
   const publishDirectory = pkg.publishConfig?.directory;
   let packDir = pkgDir;
-  if (typeof publishDirectory === "string" && publishDirectory !== "") {
+  if (overrides.packDir !== undefined) {
+    packDir = `${REPO_DIR}/${overrides.packDir}`;
+    warnings.push(`packed ${overrides.packDir} instead of ${pkg.dir} because --pack-dir says so`);
+    // Yarn Berry packs only the workspaces it knows; such a directory is published with npm.
+    pack =
+      manager.name === "yarn-berry"
+        ? { argv: ["npm", "pack", "--pack-destination", OUT_DIR], cwd: packDir }
+        : { ...pack, cwd: packDir };
+  } else if (typeof publishDirectory === "string" && publishDirectory !== "") {
     if (publishDirectory.startsWith("/") || publishDirectory.split("/").includes("..")) {
       return {
         ok: false,
@@ -595,11 +679,18 @@ export function planBuild(input: PlanInput): PlanResult {
     pack = { ...pack, cwd: packDir };
   }
 
+  const setVersion = pkg.version === target.version ? undefined : target.version;
+  const packedManifest = {
+    ...(sourceName !== target.name ? { name: target.name } : {}),
+    ...(overrides.packDir !== undefined && setVersion ? { version: setVersion } : {}),
+  };
+
   return {
     ok: true,
     plan: {
       packageDir: pkg.dir,
       packageName: target.name,
+      ...(sourceName !== target.name ? { sourceName } : {}),
       packageVersion: pkg.version,
       manager,
       nodeMajor: node.major,
@@ -608,7 +699,9 @@ export function planBuild(input: PlanInput): PlanResult {
       install,
       installSkipped,
       installExtra,
-      setVersion: pkg.version === target.version ? undefined : target.version,
+      setVersion,
+      ...(overrides.packDir !== undefined ? { setVersionDir: pkgDir } : {}),
+      ...(Object.keys(packedManifest).length > 0 ? { packedManifest } : {}),
       rebuildDeps,
       build,
       buildSource,

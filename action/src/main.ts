@@ -152,6 +152,8 @@ export async function runAction(io: ActionIo): Promise<void> {
       nodeMajor: inputs.nodeMajor,
       image: inputs.image,
       buildCommand: inputs.buildCommand,
+      sourcePackage: inputs.sourcePackage,
+      packDir: inputs.packDir,
       memory: inputs.memory,
       log: (line) => io.info(line),
     });

@@ -46,6 +46,14 @@ export function createProgram(): Command {
     .option("--node <major>", "Node.js major to build with (default: from the release workflow)")
     .option("--build-command <command>", "shell command to build with instead of the detected one")
     .option(
+      "--source-package <name>",
+      "the package's name in the source, when the release publishes it under another name",
+    )
+    .option(
+      "--pack-dir <dir>",
+      "directory to pack, relative to the repository root, when the release publishes one the build creates",
+    )
+    .option(
       "--memory <size>",
       "Docker memory limit with k/m/g unit for the build containers, at least 6m (default: 4g)",
     )

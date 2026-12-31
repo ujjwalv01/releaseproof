@@ -5,6 +5,8 @@ import {
   parseExpectedWorkflow,
   parseMemoryLimit,
   parseNodeMajorOption,
+  parsePackDirOption,
+  parseSourcePackageOption,
   parseSpec,
   STAGE_ID_RE,
   ToolError,
@@ -34,6 +36,8 @@ export interface ActionInputs {
   nodeMajor: number | undefined;
   image: string | undefined;
   buildCommand: string | undefined;
+  sourcePackage: string | undefined;
+  packDir: string | undefined;
   memory: string | undefined;
   failOn: FailOn;
   createIssue: boolean;
@@ -112,7 +116,7 @@ export function parseInputs(getInput: GetInput, context: ActionContext): ActionI
   }
   if (rebuildInput === "false") {
     // An input that only configures the rebuild can do nothing here: a mistake, not a no-op.
-    const given = ["node", "image", "build-command", "memory"].filter(
+    const given = ["node", "image", "build-command", "source-package", "pack-dir", "memory"].filter(
       (name) => getInput(name).trim() !== "",
     );
     if (given.length > 0) {
@@ -238,6 +242,11 @@ export function parseInputs(getInput: GetInput, context: ActionContext): ActionI
     nodeMajor,
     image: imageInput === "" ? undefined : validateImageReference(imageInput, 'Input "image"'),
     buildCommand: getInput("build-command").trim() || undefined,
+    sourcePackage: parseSourcePackageOption(
+      getInput("source-package").trim() || undefined,
+      'Input "source-package"',
+    ),
+    packDir: parsePackDirOption(getInput("pack-dir").trim() || undefined, 'Input "pack-dir"'),
     memory: memoryInput,
     failOn: failOnInput,
     createIssue: createIssueInput === "true",

@@ -27,7 +27,7 @@ inputs:
     required: false
     default: "true"
   rebuild:
-    description: '"false" skips the rebuild: provenance is verified and the rules that need no rebuild run, without Docker. Nothing is compared with the source, so the verdict is always could-not-verify (exit code 2); with the default fail-on the job then always fails, so set fail-on to never and decide on the highest-severity output. The node, image, build-command and memory inputs must be empty.'
+    description: '"false" skips the rebuild: provenance is verified and the rules that need no rebuild run, without Docker. Nothing is compared with the source, so the verdict is always could-not-verify (exit code 2); with the default fail-on the job then always fails, so set fail-on to never and decide on the highest-severity output. The node, image, build-command, source-package, pack-dir and memory inputs must be empty.'
     required: false
     default: "true"
   repo:
@@ -56,6 +56,12 @@ inputs:
     required: false
   build-command:
     description: Shell command to build with instead of the detected build script.
+    required: false
+  source-package:
+    description: The package's name in the source, when the release publishes it under another name.
+    required: false
+  pack-dir:
+    description: Directory to pack, relative to the repository root, when the release publishes one the build creates, such as dist/my-package.
     required: false
   memory:
     description: Docker memory limit with a k, m, or g unit (at least 6m) for the build containers, such as 4g (the default) or 6g.
