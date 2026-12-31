@@ -483,6 +483,8 @@ package, do not open a public issue; follow [SECURITY.md](../SECURITY.md).
 - **Yarn**, classic and Berry. The planner supports both, but no real Yarn project has been
   rebuilt end to end yet (tracked in #16).
 - **Lerna** monorepos, also without npm workspaces.
+- A workspace in a folder of a larger repository, such as `js/` next to `python/`: the nearest
+  folder above the package with a workspace and a lockfile is where the install runs.
 
 The package manager comes from the `packageManager` field or the lockfile and is run through
 Corepack. Anything else, such as bun (tracked in #15), ends in `COULD NOT VERIFY` with a

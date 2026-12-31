@@ -50,7 +50,8 @@ compare release vs rebuild
   falls back to a full clone. Submodules are initialised when `.gitmodules` exists. It then
   prints an **inspection** JSON: root package.json, lockfiles present, `packageManager`,
   Node version files, every tracked `package.json` (name, version, private, scripts,
-  publishConfig), the release workflow's text (we know its path from provenance), the text of
+  publishConfig) with the lockfiles, workspace files and Node version files of its directory,
+  the release workflow's text (we know its path from provenance), the text of
   a tracked `releaseproof.json` at the root and next to each `package.json` (the
   [policy file](./policy.md); regular files only, 64 KiB each), and whether submodules
   exist. Only `git` and file reads run here.
@@ -85,6 +86,15 @@ timeout makes the rebuild `failed` with the stage name and log tail; the verdict
 the one whose `name` equals the target; if several, prefer the matching `version`. None → fail
 ("package not found in repository at this commit"). `private: true` → fail.
 
+**Project root.** The directory the dependencies are installed in, and "the root" in the rules
+below. It is the repository root, except when the JavaScript lives in a folder of its own, as
+in a repository with several languages (`Arize-ai/openinference` keeps its pnpm workspace in
+`js/`). From the package directory upwards, the first directory below the repository root
+that is a workspace (npm `workspaces`, `pnpm-workspace.yaml` or `lerna.json`) and has a
+lockfile is the project root. When the repository root has no `package.json`, that directory
+does not need a lockfile; and when nothing at the repository root says how to install, a
+package that is in no workspace is its own project root.
+
 **Package manager**, in order: the `packageManager` field (package dir, then root) via
 Corepack; else the lockfile at the root (`pnpm-lock.yaml` → pnpm, `yarn.lock` → Yarn, Berry
 if `.yarnrc.yml` exists, classic otherwise; `package-lock.json`/`npm-shrinkwrap.json` → npm);
@@ -94,7 +104,8 @@ unsupported in v1.
 **Node version**, in order: `build.node` of the source's [policy file](./policy.md),
 `node-version:` of the first `actions/setup-node` step in the
 release workflow (the workflow's own choice is the most faithful signal), `.nvmrc` /
-`.node-version`, the lowest major allowed by `engines.node`, else 22. Image:
+`.node-version` / `.tool-versions` (of the project root, then of the repository root), the
+lowest major allowed by `engines.node`, else 22. Image:
 `node:<major>-bookworm` (full image: has git, python3, make, g++ for native addons). The
 image digest actually used is recorded in the report. `--image` overrides. The CLI and
 Action validate the override before starting a check, and the core rebuild validates it

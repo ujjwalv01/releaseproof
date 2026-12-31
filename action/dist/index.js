@@ -74476,6 +74476,21 @@ function parsePolicyFile(value, dir) {
   const code = typeof value.problem === "string" ? value.problem : "";
   return { path: path15, problem: POLICY_FILE_PROBLEMS.get(code) ?? POLICY_FILE_UNREADABLE };
 }
+function parseProjectFiles(value) {
+  const details = isRecord9(value.lockfileDetails) ? value.lockfileDetails : {};
+  return {
+    lockfiles: Array.isArray(value.lockfiles) ? value.lockfiles.filter((entry) => typeof entry === "string") : [],
+    lockfileDetails: {
+      pnpm: optionalString2(details.pnpm),
+      npm: typeof details.npm === "number" ? details.npm : void 0,
+      yarnBerry: typeof details.yarnBerry === "boolean" ? details.yarnBerry : void 0
+    },
+    nodeVersionFiles: stringRecord(value.nodeVersionFiles) ?? {},
+    hasYarnrcYml: value.hasYarnrcYml === true,
+    hasPnpmWorkspace: value.hasPnpmWorkspace === true,
+    hasLernaJson: value.hasLernaJson === true
+  };
+}
 function parsePackage(value) {
   if (!isRecord9(value) || typeof value.dir !== "string") {
     throw new InspectionError("package entry is malformed");
@@ -74503,7 +74518,8 @@ function parsePackage(value) {
     ...isRecord9(value.volta) ? { volta: { node: optionalString2(value.volta.node) } } : {},
     hasWorkspaces: typeof value.hasWorkspaces === "boolean" ? value.hasWorkspaces : void 0,
     lockfiles: Array.isArray(value.lockfiles) ? value.lockfiles.filter((entry) => typeof entry === "string") : void 0,
-    ...policy ? { policy } : {}
+    ...policy ? { policy } : {},
+    ...isRecord9(value.project) ? { project: parseProjectFiles(value.project) } : {}
   };
 }
 function parseInspection(json2) {
@@ -74516,20 +74532,10 @@ function parseInspection(json2) {
   if (!Array.isArray(json2.packages)) {
     throw new InspectionError("inspection has no packages list");
   }
-  const details = isRecord9(json2.lockfileDetails) ? json2.lockfileDetails : {};
   const rootPolicy = parsePolicyFile(json2.rootPolicy, ".");
   return {
     commit: json2.commit,
-    lockfiles: Array.isArray(json2.lockfiles) ? json2.lockfiles.filter((entry) => typeof entry === "string") : [],
-    lockfileDetails: {
-      pnpm: optionalString2(details.pnpm),
-      npm: typeof details.npm === "number" ? details.npm : void 0,
-      yarnBerry: typeof details.yarnBerry === "boolean" ? details.yarnBerry : void 0
-    },
-    nodeVersionFiles: stringRecord(json2.nodeVersionFiles) ?? {},
-    hasYarnrcYml: json2.hasYarnrcYml === true,
-    hasPnpmWorkspace: json2.hasPnpmWorkspace === true,
-    hasLernaJson: json2.hasLernaJson === true,
+    ...parseProjectFiles(json2),
     hasSubmodules: json2.hasSubmodules === true,
     packages: json2.packages.map(parsePackage),
     workflow: typeof json2.workflow === "string" ? json2.workflow : null,
@@ -74602,6 +74608,45 @@ function policyFor(inspection, pkg, apply) {
   use.problems = read2.problems;
   return use;
 }
+var NO_PROJECT_FILES = {
+  lockfiles: [],
+  lockfileDetails: {},
+  nodeVersionFiles: {},
+  hasYarnrcYml: false,
+  hasPnpmWorkspace: false,
+  hasLernaJson: false
+};
+function findProject(inspection, pkg) {
+  const byDir = new Map(inspection.packages.map((entry) => [entry.dir, entry]));
+  const top = byDir.get(".");
+  const parts = pkg.dir === "." ? [] : pkg.dir.split("/");
+  for (let depth = parts.length; depth > 0; depth--) {
+    const dir = parts.slice(0, depth).join("/");
+    const root = byDir.get(dir);
+    if (!root) {
+      continue;
+    }
+    const files = root.project ?? NO_PROJECT_FILES;
+    const isWorkspace = root.hasWorkspaces || files.hasPnpmWorkspace || files.hasLernaJson;
+    if (isWorkspace && (files.lockfiles.length > 0 || !top)) {
+      return { dir, root, files };
+    }
+  }
+  const nothingAtTheRoot = !top && inspection.lockfiles.length === 0 && !inspection.hasPnpmWorkspace && !inspection.hasLernaJson;
+  if (nothingAtTheRoot && pkg.project) {
+    return { dir: pkg.dir, root: pkg, files: pkg.project };
+  }
+  return { dir: ".", root: top, files: inspection };
+}
+function nodeVersionFilesByPath(inspection) {
+  const files = { ...inspection.nodeVersionFiles };
+  for (const { dir, project } of inspection.packages) {
+    for (const [name, contents] of Object.entries(project?.nodeVersionFiles ?? {})) {
+      files[`${dir}/${name}`] = contents;
+    }
+  }
+  return files;
+}
 var NODE_CODENAMES = {
   fermium: 14,
   gallium: 16,
@@ -74655,7 +74700,9 @@ function nodeFromWorkflow(workflow, files) {
   }
   return resolveNodeSpec(raw, "workflow node-version", true);
 }
-function chooseNode(inspection, pkg, root, overrides, warnings, policy) {
+function chooseNode(inspection, pkg, project, overrides, warnings, policy) {
+  const { root } = project;
+  const versionFiles = nodeVersionFilesByPath(inspection);
   const fromPolicy = policy?.policy.build.node;
   if (overrides.nodeMajor !== void 0) {
     if (fromPolicy !== void 0) {
@@ -74668,7 +74715,7 @@ function chooseNode(inspection, pkg, root, overrides, warnings, policy) {
     return { major: fromPolicy, source: `${policy.file} in the source` };
   }
   if (inspection.workflow) {
-    const fromWorkflow = nodeFromWorkflow(inspection.workflow, inspection.nodeVersionFiles);
+    const fromWorkflow = nodeFromWorkflow(inspection.workflow, versionFiles);
     if (fromWorkflow) {
       return fromWorkflow;
     }
@@ -74682,22 +74729,24 @@ function chooseNode(inspection, pkg, root, overrides, warnings, policy) {
     }
     return chosen;
   };
-  for (const name of [".nvmrc", ".node-version"]) {
-    const contents = inspection.nodeVersionFiles[name];
-    if (contents === void 0) {
-      continue;
+  for (const prefix of project.dir === "." ? [""] : [`${project.dir}/`, ""]) {
+    for (const name of [`${prefix}.nvmrc`, `${prefix}.node-version`]) {
+      const contents = versionFiles[name];
+      if (contents === void 0) {
+        continue;
+      }
+      const resolved = resolveNodeSpec(contents, name);
+      if (resolved) {
+        return finish(resolved);
+      }
+      unreadable.push({ name, value: (contents.trim().split(/\r?\n/)[0] ?? "").slice(0, 40) });
     }
-    const resolved = resolveNodeSpec(contents, name);
-    if (resolved) {
-      return finish(resolved);
+    const tool = versionFiles[`${prefix}.tool-versions`];
+    const toolLine = tool ? /^node(?:js)?\s+(\S+)/m.exec(tool)?.[1] : void 0;
+    const toolMajor = toolLine ? parseNodeMajor(toolLine) : void 0;
+    if (toolMajor !== void 0) {
+      return finish({ major: toolMajor, source: `${prefix}.tool-versions` });
     }
-    unreadable.push({ name, value: (contents.trim().split(/\r?\n/)[0] ?? "").slice(0, 40) });
-  }
-  const tool = inspection.nodeVersionFiles[".tool-versions"];
-  const toolLine = tool ? /^node(?:js)?\s+(\S+)/m.exec(tool)?.[1] : void 0;
-  const toolMajor = toolLine ? parseNodeMajor(toolLine) : void 0;
-  if (toolMajor !== void 0) {
-    return finish({ major: toolMajor, source: ".tool-versions" });
   }
   for (const [info2, label] of [
     [pkg, "volta.node"],
@@ -74742,7 +74791,7 @@ function parsePackageManagerField(field) {
   }
   return { name: name === "pnpm" ? "pnpm" : "npm", spec, source: "packageManager field" };
 }
-function chooseManager(inspection, pkg, root, warnings) {
+function chooseManager({ dir, root, files }, pkg, warnings) {
   for (const field of [pkg.packageManager, root?.packageManager]) {
     if (field) {
       const parsed = parsePackageManagerField(field);
@@ -74760,21 +74809,26 @@ function chooseManager(inspection, pkg, root, warnings) {
       };
     }
   }
-  const lock = new Set(inspection.lockfiles);
+  const lock = new Set(files.lockfiles);
+  const at2 = dir === "." ? "" : `${dir}/`;
   if (lock.has("bun.lock") || lock.has("bun.lockb")) {
     return { unsupported: "bun lockfiles are not supported yet" };
   }
   if (lock.has("pnpm-lock.yaml")) {
-    const version = inspection.lockfileDetails.pnpm;
+    const version = files.lockfileDetails.pnpm;
     const spec = version === "5.3" ? "pnpm@6" : version === "5.4" ? "pnpm@7" : version === "6.0" ? "pnpm@8" : "pnpm@10";
-    return { name: "pnpm", spec, source: `pnpm-lock.yaml (lockfileVersion ${version ?? "?"})` };
+    return {
+      name: "pnpm",
+      spec,
+      source: `${at2}pnpm-lock.yaml (lockfileVersion ${version ?? "?"})`
+    };
   }
   if (lock.has("yarn.lock")) {
-    const berry = inspection.lockfileDetails.yarnBerry || inspection.hasYarnrcYml;
-    return berry ? { name: "yarn-berry", spec: "yarn@4", source: "yarn.lock (Berry format)" } : { name: "yarn-classic", spec: "yarn@1", source: "yarn.lock (classic format)" };
+    const berry = files.lockfileDetails.yarnBerry || files.hasYarnrcYml;
+    return berry ? { name: "yarn-berry", spec: "yarn@4", source: `${at2}yarn.lock (Berry format)` } : { name: "yarn-classic", spec: "yarn@1", source: `${at2}yarn.lock (classic format)` };
   }
   if (lock.has("package-lock.json") || lock.has("npm-shrinkwrap.json")) {
-    return { name: "npm", spec: void 0, source: "package-lock.json" };
+    return { name: "npm", spec: void 0, source: `${at2}package-lock.json` };
   }
   warnings.push("no lockfile found: dependency versions are not pinned, so the rebuild may drift");
   return { name: "npm", spec: void 0, source: "default (no lockfile)" };
@@ -74812,8 +74866,9 @@ function planBuild(input) {
       `repository has version ${pkg.version ?? "(none)"} at this commit, the release is ${target.version}`
     );
   }
-  const root = inspection.packages.find((candidate) => candidate.dir === ".");
-  const manager = chooseManager(inspection, pkg, root, warnings);
+  const project = findProject(inspection, pkg);
+  const { root, files } = project;
+  const manager = chooseManager(project, pkg, warnings);
   if ("unsupported" in manager) {
     return { ok: false, reason: manager.unsupported };
   }
@@ -74821,11 +74876,13 @@ function planBuild(input) {
     warnings.push("repository uses git submodules; they are cloned at their recorded commits");
   }
   const policy = policyFor(inspection, pkg, input.usePolicy !== false);
-  const node = chooseNode(inspection, pkg, root, overrides, warnings, policy);
+  const node = chooseNode(inspection, pkg, project, overrides, warnings, policy);
   const image = overrides.image ?? `node:${node.major}-bookworm`;
-  const rootDir = root ? REPO_DIR : `${REPO_DIR}/${pkg.dir}`;
+  const installDir = root ? project.dir : pkg.dir;
+  const rootDir = installDir === "." ? REPO_DIR : `${REPO_DIR}/${installDir}`;
   const pkgDir = pkg.dir === "." ? REPO_DIR : `${REPO_DIR}/${pkg.dir}`;
-  const isWorkspace = Boolean(root?.hasWorkspaces || inspection.hasPnpmWorkspace || inspection.hasLernaJson) && pkg.dir !== ".";
+  const isWorkspace = Boolean(root?.hasWorkspaces || files.hasPnpmWorkspace || files.hasLernaJson) && pkg.dir !== project.dir;
+  const rootLabel = project.dir === "." ? "the root" : project.dir;
   let install;
   let rebuildDeps;
   let pack;
@@ -74858,7 +74915,7 @@ function planBuild(input) {
       };
       break;
     default: {
-      const hasLock = inspection.lockfiles.some(
+      const hasLock = files.lockfiles.some(
         (name) => name === "package-lock.json" || name === "npm-shrinkwrap.json"
       );
       install = {
@@ -74918,7 +74975,7 @@ function planBuild(input) {
       default:
         build = isWorkspace && root?.scripts?.build ? { argv: managerArgv(manager, "run", "build"), cwd: rootDir } : { argv: managerArgv(manager, "run", "build"), cwd: pkgDir };
     }
-    buildSource = `"build" script of ${pkg.dir === "." ? "the package" : pkg.dir}${build.cwd === rootDir && pkg.dir !== "." ? " (run from the root)" : ""}`;
+    buildSource = `"build" script of ${pkg.dir === "." ? "the package" : pkg.dir}${build.cwd === rootDir && pkgDir !== rootDir ? ` (run from ${rootLabel})` : ""}`;
   } else if (isWorkspace && root?.scripts?.build) {
     const lernaScript = /^lerna run (\S+)/.exec(root.scripts.build)?.[1];
     if (lernaScript && pkg.scripts?.[lernaScript]) {
@@ -74926,7 +74983,7 @@ function planBuild(input) {
       buildSource = `"${lernaScript}" script of ${pkg.dir} (named by the root lerna build)`;
     } else {
       build = { argv: managerArgv(manager, "run", "build"), cwd: rootDir };
-      buildSource = 'root "build" script';
+      buildSource = project.dir === "." ? 'root "build" script' : `"build" script of ${project.dir}`;
     }
   } else {
     build = void 0;
@@ -75010,18 +75067,25 @@ var INSPECT_JS = [
   "const tracked=new Set(files);let policyBudget=4194304;",
   'const policyAt=(dir)=>{const f=dir==="."?"releaseproof.json":dir+"/releaseproof.json";if(!tracked.has(f))return undefined;let st;try{st=fs.lstatSync(f)}catch{return{problem:"unreadable"}}if(!st.isFile())return{problem:"not-a-file"};if(st.size>65536)return{problem:"too-large"};if(st.size>policyBudget)return{problem:"too-many"};policyBudget-=st.size;const text=read(f);return text===undefined?{problem:"unreadable"}:{text}};',
   'const rootPolicy=policyAt(".");',
+  // How the project in a directory is installed. A lockfile can be many megabytes and a
+  // repository can have hundreds, so only the start is read; the version is always there.
+  'const head=(f)=>{try{const h=fs.openSync(f,"r");try{const b=Buffer.alloc(4096);return b.toString("utf8",0,fs.readSync(h,b,0,4096,0))}finally{fs.closeSync(h)}}catch{return undefined}};',
+  "const projectAt=(dir)=>{const at=(n)=>path.posix.join(dir,n),has=(n)=>fs.existsSync(at(n));",
+  'const lockfiles=["package-lock.json","npm-shrinkwrap.json","pnpm-lock.yaml","yarn.lock","bun.lock","bun.lockb"].filter(has);',
+  "const lockfileDetails={};",
+  `const pl=head(at("pnpm-lock.yaml"));if(pl){const m=/^lockfileVersion:\\s*['"]?([\\d.]+)/m.exec(pl);if(m)lockfileDetails.pnpm=m[1];}`,
+  'const yl=head(at("yarn.lock"));if(yl){lockfileDetails.yarnBerry=/^__metadata:/m.test(yl);}',
+  'const nodeVersionFiles={};for(const n of [".nvmrc",".node-version",".tool-versions"]){const c=head(at(n));if(c!==undefined)nodeVersionFiles[n]=c.slice(0,500);}',
+  'return{lockfiles,lockfileDetails,nodeVersionFiles,hasYarnrcYml:has(".yarnrc.yml"),hasPnpmWorkspace:has("pnpm-workspace.yaml"),hasLernaJson:has("lerna.json")};};',
+  // Most directories have none of these files; leaving them out keeps the output small.
+  "const projectIn=(dir)=>{const p=projectAt(dir);return p.lockfiles.length||p.hasPnpmWorkspace||p.hasLernaJson||p.hasYarnrcYml||Object.keys(p.nodeVersionFiles).length?p:undefined};",
   "const packages=[];",
   'for(const f of files){if(path.posix.basename(f)!=="package.json"||f.split("/").includes("node_modules"))continue;',
   'let j;try{j=JSON.parse(read(f)??"")}catch{continue}if(!j||typeof j!=="object")continue;',
-  'packages.push({dir:path.posix.dirname(f),name:j.name,version:j.version,private:j.private,scripts:j.scripts,packageManager:j.packageManager,publishConfig:j.publishConfig,engines:j.engines,volta:typeof j.volta?.node==="string"?{node:j.volta.node.slice(0,64)}:undefined,lockfiles:["package-lock.json","npm-shrinkwrap.json","pnpm-lock.yaml","yarn.lock"].filter((n)=>fs.existsSync(path.posix.join(path.posix.dirname(f),n))),hasWorkspaces:Array.isArray(j.workspaces)||(!!j.workspaces&&typeof j.workspaces==="object"),policy:path.posix.dirname(f)==="."?rootPolicy:policyAt(path.posix.dirname(f))});}',
-  'const lockfiles=["package-lock.json","npm-shrinkwrap.json","pnpm-lock.yaml","yarn.lock","bun.lock","bun.lockb"].filter((n)=>fs.existsSync(n));',
-  "const lockfileDetails={};",
-  `const pl=read("pnpm-lock.yaml");if(pl){const m=/^lockfileVersion:\\s*['"]?([\\d.]+)/m.exec(pl);if(m)lockfileDetails.pnpm=m[1];}`,
-  'const nl=read("package-lock.json");if(nl){try{lockfileDetails.npm=JSON.parse(nl).lockfileVersion}catch{}}',
-  'const yl=read("yarn.lock");if(yl){lockfileDetails.yarnBerry=/^__metadata:/m.test(yl);}',
-  'const nodeVersionFiles={};for(const n of [".nvmrc",".node-version",".tool-versions"]){const c=read(n);if(c!==undefined)nodeVersionFiles[n]=c.slice(0,500);}',
+  'packages.push({dir:path.posix.dirname(f),name:j.name,version:j.version,private:j.private,scripts:j.scripts,packageManager:j.packageManager,publishConfig:j.publishConfig,engines:j.engines,volta:typeof j.volta?.node==="string"?{node:j.volta.node.slice(0,64)}:undefined,lockfiles:["package-lock.json","npm-shrinkwrap.json","pnpm-lock.yaml","yarn.lock"].filter((n)=>fs.existsSync(path.posix.join(path.posix.dirname(f),n))),hasWorkspaces:Array.isArray(j.workspaces)||(!!j.workspaces&&typeof j.workspaces==="object"),policy:path.posix.dirname(f)==="."?rootPolicy:policyAt(path.posix.dirname(f)),project:path.posix.dirname(f)==="."?undefined:projectIn(path.posix.dirname(f))});}',
+  'const root=projectAt(".");const nl=read("package-lock.json");if(nl){try{root.lockfileDetails.npm=JSON.parse(nl).lockfileVersion}catch{}}',
   'const wf=process.env.RP_WORKFLOW;const workflow=wf&&files.includes(wf)?(read(wf)??"").slice(0,200000):null;',
-  'const out={commit:cp.execFileSync("git",["rev-parse","HEAD"]).toString().trim(),lockfiles,lockfileDetails,nodeVersionFiles,hasYarnrcYml:fs.existsSync(".yarnrc.yml"),hasPnpmWorkspace:fs.existsSync("pnpm-workspace.yaml"),hasSubmodules:fs.existsSync(".gitmodules"),hasLernaJson:fs.existsSync("lerna.json"),packages,workflow,rootPolicy};',
+  'const out={commit:cp.execFileSync("git",["rev-parse","HEAD"]).toString().trim(),...root,hasSubmodules:fs.existsSync(".gitmodules"),packages,workflow,rootPolicy};',
   "process.stdout.write(JSON.stringify(out));"
 ].join("");
 var CLONE_SCRIPT = `set -euo pipefail
