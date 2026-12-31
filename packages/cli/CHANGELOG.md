@@ -1,5 +1,21 @@
 # releaseproof
 
+## 0.5.0
+
+### Minor Changes
+
+- [#298](https://github.com/ujjwalv01/releaseproof/pull/298) [`b6dc434`](https://github.com/ujjwalv01/releaseproof/commit/b6dc43468995d16c2cfce33413231c9fe42da45a) Thanks [@ujjwalv01](https://github.com/ujjwalv01)! - Check a release that is published under another name than in its source, or from a directory the build creates: `--source-package <name>` and `--pack-dir <dir>`, and the Action inputs `source-package` and `pack-dir`. When a package is not found in the source, the message now names the packages there that differ only in the scope.
+
+### Patch Changes
+
+- [#298](https://github.com/ujjwalv01/releaseproof/pull/298) [`b6dc434`](https://github.com/ujjwalv01/releaseproof/commit/b6dc43468995d16c2cfce33413231c9fe42da45a) Thanks [@ujjwalv01](https://github.com/ujjwalv01)! - `--build-command`, `build-command` and `build.command` in `releaseproof.json` find the project's own `yarn` and `pnpm` again. The command ran in a login shell, which resets `PATH` in the Node.js images, so `yarn` was the Yarn 1 of the image and `pnpm` was missing.
+
+- [#296](https://github.com/ujjwalv01/releaseproof/pull/296) [`73af5a5`](https://github.com/ujjwalv01/releaseproof/commit/73af5a52b5ed4ff9c513654aebc1d07e20cac5b5) Thanks [@ujjwalv01](https://github.com/ujjwalv01)! - Rebuild pnpm and Yarn projects on Node 25 and later. Their images no longer ship Corepack, so the install stage failed with `corepack: command not found`; it now installs an exact Corepack version first.
+
+- [#297](https://github.com/ujjwalv01/releaseproof/pull/297) [`a626472`](https://github.com/ujjwalv01/releaseproof/commit/a626472837a11312cb931f098bcc4c83ee0cba23) Thanks [@ujjwalv01](https://github.com/ujjwalv01)! - Rebuild packages whose workspace is in a folder of the repository, such as `js/` in a repository with several languages. The rebuild looked for the lockfile and the package manager only at the repository root, so it installed the package alone with npm and the build failed with messages such as `rimraf: not found`.
+
+- [#294](https://github.com/ujjwalv01/releaseproof/pull/294) [`7047974`](https://github.com/ujjwalv01/releaseproof/commit/70479745c09ede262d1683091b472db1544b6a0e) Thanks [@ujjwalv01](https://github.com/ujjwalv01)! - Read tarballs with `tar` 8, which fixes the published advisories for `tar` 7. A tarball that tar programs read differently is now reported as `tarball-problem` instead of being read one way: files after an empty block (the `tar` inside npm 10 reads those), conflicting or malformed extended headers, and entries that are cut short.
+
 ## 0.4.0
 
 ### Minor Changes
