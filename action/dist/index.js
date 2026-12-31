@@ -74925,11 +74925,11 @@ function planBuild(input) {
     if (commandFromPolicy !== void 0) {
       policy?.overridden.push("build.command");
     }
-    build = { argv: ["bash", "-lc", overrides.buildCommand], cwd: pkgDir };
+    build = { argv: ["bash", "-c", overrides.buildCommand], cwd: pkgDir };
     buildSource = "--build-command option";
   } else if (policy && commandFromPolicy !== void 0) {
     policy.used.push("build.command");
-    build = { argv: ["bash", "-lc", commandFromPolicy], cwd: pkgDir };
+    build = { argv: ["bash", "-c", commandFromPolicy], cwd: pkgDir };
     buildSource = `${policy.file} in the source`;
   } else if (pkg.scripts?.build) {
     switch (manager.name) {

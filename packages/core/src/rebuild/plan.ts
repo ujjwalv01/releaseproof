@@ -589,13 +589,15 @@ export function planBuild(input: PlanInput): PlanResult {
     if (commandFromPolicy !== undefined) {
       policy?.overridden.push("build.command");
     }
-    build = { argv: ["bash", "-lc", overrides.buildCommand], cwd: pkgDir };
+    // Not a login shell: Debian's /etc/profile sets PATH anew, and "yarn" or "pnpm" in the
+    // command would then not be the project's own but the image's Yarn 1, or missing.
+    build = { argv: ["bash", "-c", overrides.buildCommand], cwd: pkgDir };
     buildSource = "--build-command option";
   } else if (policy && commandFromPolicy !== undefined) {
     // The same shell and directory as --build-command. The commit could already run anything
     // in this stage through its own build script, so the file adds nothing to what it can do.
     policy.used.push("build.command");
-    build = { argv: ["bash", "-lc", commandFromPolicy], cwd: pkgDir };
+    build = { argv: ["bash", "-c", commandFromPolicy], cwd: pkgDir };
     buildSource = `${policy.file} in the source`;
   } else if (pkg.scripts?.build) {
     switch (manager.name) {
