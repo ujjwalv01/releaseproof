@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="570" viewBox="0 0 1600 570" role="img" aria-labelledby="title desc">
 <!--
-  Source: docs/real-world-results.md, the row of 2026-12-30 for releaseproof@0.4.0 (staged).
+  Source: docs/real-world-results.md, the row of 2026-12-31 for releaseproof@0.5.0 (staged).
   Plain SVG with the reader's own fonts; nothing is loaded from anywhere.
   Edit the text below by hand when the report it shows changes.
 -->
 <title id="title">A staged release checked before approval: MATCHES SOURCE</title>
-<desc id="desc">releaseproof@0.4.0 was checked on 2026-12-30 while it waited for approval on npm, before anyone could install it. Source: ujjwalv01/releaseproof at commit a24d49b, built by the workflow release.yml. Certified through the Rekor transparency log, log index 4649401126. Files: 5 of 5 identical to a clean build, checked in 18 seconds. Verdict: MATCHES SOURCE, no findings, exit code 0.</desc>
+<desc id="desc">releaseproof@0.5.0 was checked on 2026-12-31 while it waited for approval on npm, before anyone could install it. Source: ujjwalv01/releaseproof at commit b6923f7, built by the workflow release.yml. Certified through the Rekor transparency log, log index 4677289812. Files: 5 of 5 identical to a clean build, checked in 25 seconds. Verdict: MATCHES SOURCE, no findings, exit code 0.</desc>
 <defs>
 <filter id="lift" x="-5%" y="-5%" width="110%" height="115%">
 <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#2f2219" flood-opacity="0.22"/>
@@ -14,8 +14,8 @@
 <rect width="1600" height="570" rx="20" fill="#e3d2b8"/>
 <rect x="34" y="34" width="1532" height="502" rx="5" fill="#f9f2e4" stroke="#a98e6c" stroke-width="2" filter="url(#lift)"/>
 <rect x="46" y="46" width="1508" height="478" rx="2" fill="none" stroke="#d9c7a8" stroke-width="1.5"/>
-<text x="96" y="118" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="3" fill="#6c5847">A STAGED RELEASE, CHECKED BEFORE APPROVAL ON 2026-12-30</text>
-<text x="96" y="188" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="54" font-weight="700" fill="#2f2219">releaseproof@0.4.0, staged</text>
+<text x="96" y="118" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="3" fill="#6c5847">A STAGED RELEASE, CHECKED BEFORE APPROVAL ON 2026-12-31</text>
+<text x="96" y="188" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="54" font-weight="700" fill="#2f2219">releaseproof@0.5.0, staged</text>
 <text x="96" y="262" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="29" fill="#6c5847">Checked while it waited for approval on npm, before anyone could install it.</text>
 <g transform="rotate(-5 1284 142)" fill="none" stroke="#2e6f40">
 <rect x="1066" y="76" width="436" height="132" rx="14" stroke-width="6"/>
@@ -25,12 +25,12 @@
 </g>
 <g transform="translate(0 304)">
 <text x="96" y="38" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="2" fill="#6c5847">SOURCE</text>
-<text x="306" y="39" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="28" fill="#2f2219">ujjwalv01/releaseproof@a24d49b, built by the workflow release.yml</text>
+<text x="306" y="39" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="28" fill="#2f2219">ujjwalv01/releaseproof@b6923f7, built by the workflow release.yml</text>
 <line x1="96" y1="58" x2="1504" y2="58" stroke="#d9c7a8" stroke-width="1.5"/>
 <text x="96" y="96" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="2" fill="#6c5847">CERTIFIED</text>
-<text x="306" y="97" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="28" fill="#2f2219">through the Rekor transparency log, log index 4649401126</text>
+<text x="306" y="97" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="28" fill="#2f2219">through the Rekor transparency log, log index 4677289812</text>
 <line x1="96" y1="116" x2="1504" y2="116" stroke="#d9c7a8" stroke-width="1.5"/>
 <text x="96" y="154" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace" font-size="19" font-weight="700" letter-spacing="2" fill="#6c5847">FILES</text>
-<text x="306" y="155" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="28" fill="#2f2219">5 of 5 identical to a clean build, checked in 18 seconds</text>
+<text x="306" y="155" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, 'Noto Serif', serif" font-size="28" fill="#2f2219">5 of 5 identical to a clean build, checked in 25 seconds</text>
 </g>
 </svg>

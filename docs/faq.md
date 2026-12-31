@@ -205,7 +205,7 @@ In the GitHub Action the input is `rebuild: "false"`. The verdict is then always
 `fail-on: never` and decide on the outputs:
 
 ```yaml
-- uses: ujjwalv01/releaseproof@v0.4.0
+- uses: ujjwalv01/releaseproof@v0.5.0
   id: releaseproof
   with:
     rebuild: "false"
@@ -337,7 +337,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ujjwalv01/releaseproof@v0.4.0 # or pin the commit SHA of the tag
+      - uses: ujjwalv01/releaseproof@v0.5.0 # or pin the commit SHA of the tag
 ```
 
 If you run `releaseproof check` locally right after publishing, retry after a minute.
@@ -416,7 +416,7 @@ The text report shortens the digest for display. Use `--json` and read `rebuild.
 The GitHub Action accepts the same reference through its `image` input:
 
 ```yaml
-- uses: ujjwalv01/releaseproof@v0.4.0
+- uses: ujjwalv01/releaseproof@v0.5.0
   with:
     image: node@sha256:<64-hex-digest>
 ```
@@ -578,7 +578,7 @@ The text report's `image digest` line shortens the digest, so copy it from the J
 In the GitHub Action, pass the same digest-pinned reference via the `image` input:
 
 ```yaml
-- uses: ujjwalv01/releaseproof@v0.4.0 # or pin the commit SHA of the tag
+- uses: ujjwalv01/releaseproof@v0.5.0 # or pin the commit SHA of the tag
   with:
     package: <pkg>@<version>
     image: node@sha256:<64 hex digits>

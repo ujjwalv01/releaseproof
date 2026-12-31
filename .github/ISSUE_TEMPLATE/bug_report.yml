@@ -91,7 +91,7 @@ body:
     attributes:
       label: releaseproof version
       description: The output of `releaseproof --version`, the Action ref you use, or your checkout's commit.
-      placeholder: 0.4.0
+      placeholder: 0.5.0
     validations:
       required: true
   - type: input
