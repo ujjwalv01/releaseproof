@@ -347,6 +347,19 @@ describe("rebuildPackage with a signal", () => {
     expect(docker.specs).toEqual([]);
   });
 
+  it("does not blame Docker when it is aborted during the first docker command", async () => {
+    const controller = new AbortController();
+    const docker = happyPath();
+    docker.serverVersion = async () => {
+      controller.abort();
+      throw new ToolError("Docker is not available: docker version was killed with SIGINT");
+    };
+    await expect(
+      rebuildPackage(source, target, { docker, signal: controller.signal }),
+    ).rejects.toThrow(AbortedError);
+    expect(docker.volumes).toEqual([]);
+  });
+
   it.each(["createVolume", "pull", "imageDigest"] as const)(
     "removes the volume when it is aborted during %s",
     async (method) => {
@@ -354,8 +367,9 @@ describe("rebuildPackage with a signal", () => {
       const docker = happyPath();
       vi.spyOn(docker, method).mockImplementation(async () => {
         controller.abort();
-        // The real pull rejects because its command was stopped; that is not a Docker problem.
-        if (method === "pull") throw new ToolError("docker pull --quiet failed: canceled");
+        // The real imageDigest never rejects. The others do, because their command was stopped
+        // too; that is not a Docker problem.
+        if (method !== "imageDigest") throw new ToolError("docker failed: killed with SIGINT");
         return undefined as never;
       });
       const options = { docker, volumeId: "abc", signal: controller.signal, cleanupDelayMs: 0 };

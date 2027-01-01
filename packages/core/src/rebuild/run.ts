@@ -241,8 +241,9 @@ export async function rebuildPackage(
   }
 
   stopIfAborted();
-  const serverVersion = await docker.serverVersion();
-  stopIfAborted();
+  // Ctrl+C in a terminal also stops the docker command that is running. That it fails then is
+  // not a Docker problem, here and in the catch below.
+  const serverVersion = await docker.serverVersion().finally(stopIfAborted);
   log(`docker engine ${serverVersion}`);
   try {
     await docker.createVolume(volume);
@@ -432,7 +433,8 @@ export async function rebuildPackage(
     result.status = "ok";
     return result;
   } catch (error) {
-    if (error instanceof ToolError || error instanceof AbortedError) {
+    stopIfAborted();
+    if (error instanceof ToolError) {
       throw error;
     }
     return fail(`unexpected error: ${errorMessage(error)}`);

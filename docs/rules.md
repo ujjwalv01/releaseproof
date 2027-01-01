@@ -164,7 +164,7 @@ lines to read first when the diff is long or many files changed.
 | `no-lockfile` | low | The repository has no lockfile, so dependency versions are not pinned. |
 | `source-commit-not-on-default-branch` | high / info | The source commit is not in the history of the repository's default branch, and no tag and no release branch has it. Info when one of them does, and for a tarball checked from disk with `--tarball`, which can come from a pull request. |
 | `source-tag-missing` | low | The commit is on the default branch, but no tag that ends in the version points at it. Only for published versions; a staged one is often tagged after approval. |
-| `rebuild-note` | info | Other planner notes, such as git submodules being used. Also when it could not be found out whether the commit is on the default branch. |
+| `rebuild-note` | info | Other planner notes, such as git submodules being used. Also when it could not be found out where in the repository the commit is. |
 
 ### The commit's place in the repository
 
@@ -181,7 +181,8 @@ tag, or on a release branch.
   rewritten or deleted after the release gives the `high` finding too, and then the commit is
   what to read: what it changes, who wrote it, and why it is gone.
 - Only commits are downloaded for this, no files, in a container of its own that cannot write
-  to the build's volume. When GitHub does not answer, the report says so in a `rebuild-note`.
+  to the build's volume. When GitHub does not say what is on the default branch, or which tags
+  and release branches have a commit that is not there, the report says so in a `rebuild-note`.
 - How often this happens without an attack: of 111 recent releases of popular packages
   (surveyed on 2027-01-01), 85 were on the default branch, 20 were tagged outside it, 5 were on
   a release branch without a tag, and one, `zod@4.6.6`, was nowhere: its branch was rewritten.

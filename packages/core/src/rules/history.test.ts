@@ -82,16 +82,28 @@ describe("historyRules", () => {
     ]);
   });
 
-  it("stays high when it is not known whether a tag or release branch has the commit", () => {
-    for (const [overrides, text] of [
-      [{ problems: ["refs-unreadable"] }, "tags and other branches could not be read"],
-      [{ problems: ["branches-unreadable"] }, "release branches could not be read"],
-      [{ incomplete: true }, "more branches than were looked at"],
-    ] as Array<[Partial<SourceHistory>, string]>) {
-      const [finding] = run({ ...OFF, ...overrides });
-      expect(finding).toMatchObject({ id: off, severity: "high" });
-      expect(finding?.detail).toContain(text);
+  it.each([
+    ["refs-unreadable", "tags and other branches could not be read"],
+    ["branches-unreadable", "release branches could not be read"],
+  ] as const)("only notes that nobody knows when GitHub did not answer (%s)", (problem, text) => {
+    for (const origin of ["published", "staged", "local"] as const) {
+      const findings = run({ ...OFF, problems: [problem] }, { origin });
+      expect(findings).toMatchObject([{ id: "rebuild-note", severity: "info" }]);
+      expect(findings[0]?.detail).toContain("is not in the history of main");
+      expect(findings[0]?.detail).toContain(text);
     }
+  });
+
+  it("still goes by a tag that was read when the branches were not", () => {
+    expect(
+      run({ onDefaultBranch: false, tags: ["v1.0.0"], problems: ["branches-unreadable"] }),
+    ).toMatchObject([{ id: off, severity: "info" }]);
+  });
+
+  it("stays high when there are more branches than were looked at", () => {
+    const [finding] = run({ ...OFF, incomplete: true });
+    expect(finding).toMatchObject({ id: off, severity: "high" });
+    expect(finding?.detail).toContain("more branches than were looked at");
   });
 
   it("turns an unanswered question into a note, never into silence", () => {

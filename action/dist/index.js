@@ -73391,8 +73391,7 @@ async function rebuildPackage(source, target, options = {}) {
     }
   }
   stopIfAborted();
-  const serverVersion = await docker.serverVersion();
-  stopIfAborted();
+  const serverVersion = await docker.serverVersion().finally(stopIfAborted);
   log(`docker engine ${serverVersion}`);
   try {
     await docker.createVolume(volume);
@@ -73571,7 +73570,8 @@ async function rebuildPackage(source, target, options = {}) {
     result.status = "ok";
     return result;
   } catch (error2) {
-    if (error2 instanceof ToolError || error2 instanceof AbortedError) {
+    stopIfAborted();
+    if (error2 instanceof ToolError) {
       throw error2;
     }
     return fail2(`unexpected error: ${errorMessage(error2)}`);
@@ -74644,6 +74644,18 @@ function historyRules(context4) {
       }
     ];
   }
+  if (problems.includes("refs-unreadable") || problems.includes("branches-unreadable")) {
+    const unread = problems.includes("refs-unreadable") ? "The repository's tags and other branches" : "The repository's release branches";
+    return [
+      {
+        id: "rebuild-note",
+        severity: "info",
+        title: "could not check whether a tag or release branch has the source commit",
+        detail: `${commit} is not in the history of ${branch}. ${unread} could not be read, so it is not known whether one of them has it. Run the check again, or look the commit up in the repository.`,
+        evidence
+      }
+    ];
+  }
   if (origin === "local") {
     return [
       {
@@ -74658,7 +74670,8 @@ function historyRules(context4) {
   const elsewhere = history.branches.filter((name) => !accepted.includes(name));
   const looked = [
     elsewhere.length > 0 ? `It is on the branch ${names(elsewhere)}, which is not named like a release branch.` : "",
-    problems.includes("refs-unreadable") ? "The repository's tags and other branches could not be read, so one of them may have it." : problems.includes("branches-unreadable") ? "The repository's release branches could not be read, so one of them may have it." : history.incomplete ? "The repository has more branches than were looked at, so one of them may have it." : ""
+    // Not a note like the above: whoever can push a commit can also push that many branches.
+    history.incomplete ? "The repository has more branches than were looked at, so one of them may have it." : ""
   ].filter((part) => part !== "");
   return [
     {
