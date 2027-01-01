@@ -252,8 +252,9 @@ export async function readResponseBytes(
 export async function registryJson<T>(
   path: string,
   options: RegistryOptions = {},
+  document: { accept?: string | undefined; maxBytes?: number | undefined } = {},
 ): Promise<T | null> {
-  const response = await request(path, "application/json", options);
+  const response = await request(path, document.accept ?? "application/json", options);
   if (response.status === 404) {
     return null;
   }
@@ -262,7 +263,7 @@ export async function registryJson<T>(
   }
   const bytes = await readResponseBytes(
     response,
-    MAX_REGISTRY_JSON_BYTES,
+    document.maxBytes ?? MAX_REGISTRY_JSON_BYTES,
     `registry response for ${path}`,
   );
   try {

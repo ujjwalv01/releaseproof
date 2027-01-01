@@ -165,6 +165,7 @@ describe("runAction", () => {
       repository: "https://github.com/ujjwalv01/releaseproof",
       commit: sha,
       rekor: true,
+      previous: true,
       policy: true,
     });
     expect(io.outputs).toMatchObject({

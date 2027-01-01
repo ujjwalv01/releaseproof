@@ -149,6 +149,12 @@ async function check(
       hints: {},
       attestations: null,
     }),
+    fetchPreviousRelease: async () => ({
+      version: "0.9.0",
+      purl: "pkg:npm/%40releaseproof/fixture@0.9.0",
+      sha512Hex: "0".repeat(128),
+      attestations: null,
+    }),
     fetchRegistryKeys: async () => [],
     verifyProvenance: async () =>
       input.provenance ??

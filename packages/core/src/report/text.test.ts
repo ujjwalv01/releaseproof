@@ -70,6 +70,50 @@ function report(overrides: Partial<CheckReport> = {}): CheckReport {
   };
 }
 
+describe("formatReport: the previous release (#162)", () => {
+  const source = report().provenance.source as NonNullable<CheckReport["provenance"]["source"]>;
+
+  it("has no Previous row when the previous release was not looked at", () => {
+    expect(formatReport(report())).not.toContain("Previous");
+  });
+
+  it("says what built the previous release, between the provenance and the rebuild", () => {
+    const text = formatReport(
+      report({
+        previous: { status: "found", version: "4.1.1", provenance: "verified", source },
+      }),
+    );
+    expect(text).toContain(
+      "Previous     4.1.1, built from sigstore/sigstore-js (workflow .github/workflows/release.yml, trigger push)\n",
+    );
+    expect(text.indexOf("Provenance")).toBeLessThan(text.indexOf("Previous"));
+    expect(text.indexOf("Previous")).toBeLessThan(text.indexOf("Rebuild"));
+  });
+
+  it.each([
+    [{ status: "first-release" }, "none, this is the first release"],
+    [
+      { status: "unavailable", problem: "HTTP 503" },
+      "not compared; see previous-release-note below",
+    ],
+    [{ status: "found", version: "4.1.1", provenance: "missing" }, "4.1.1, provenance missing"],
+    [
+      {
+        status: "found",
+        version: "4.1.1",
+        provenance: "verified",
+        source: { ...source, workflowPath: undefined, trigger: undefined },
+      },
+      "4.1.1, built from sigstore/sigstore-js",
+    ],
+  ] as Array<[NonNullable<CheckReport["previous"]>, string]>)(
+    "describes %j",
+    (previous, expected) => {
+      expect(formatReport(report({ previous }))).toContain(`Previous     ${expected}\n`);
+    },
+  );
+});
+
 describe("formatReport: the policy file of the source (#244)", () => {
   const policy = {
     file: "releaseproof.json",

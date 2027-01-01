@@ -1,7 +1,7 @@
 import type { DiffResult } from "../diff/compare.js";
 import type { TarballContents } from "../diff/tarball.js";
 import type { Acknowledgement } from "../policy/policy.js";
-import type { ProvenanceResult } from "../provenance/types.js";
+import type { ProvenanceResult, ProvenanceStatus, VerifiedSource } from "../provenance/types.js";
 import type { Expectations } from "./expectations.js";
 
 /**
@@ -59,6 +59,20 @@ export interface PolicyContext {
   acknowledge: Acknowledgement[];
 }
 
+/** The release before the checked one, and what its provenance says. */
+export interface PreviousRelease {
+  /**
+   * `first-release`: the registry lists no lower version. `unavailable`: the registry or the
+   * verification could not answer; `problem` says why. Never read it as "nothing changed".
+   */
+  status: "found" | "first-release" | "unavailable";
+  version?: string | undefined;
+  provenance?: ProvenanceStatus | undefined;
+  /** From the certificate. Only when `provenance` is `verified`. */
+  source?: VerifiedSource | undefined;
+  problem?: string | undefined;
+}
+
 export interface RuleContext {
   name: string;
   version: string;
@@ -71,6 +85,14 @@ export interface RuleContext {
   rebuild: TarballContents | undefined;
   diff: DiffResult | undefined;
   provenance: ProvenanceResult;
+  /**
+   * True for a staged version whose provenance nobody could see: the registry hides it until
+   * approval, and the Rekor lookup did not run or did not finish. `missing` then means
+   * "unknown", not "there is none".
+   */
+  provenanceHidden?: boolean | undefined;
+  /** Undefined when the previous release was not looked at (`--no-previous`, `--tarball`). */
+  previous?: PreviousRelease | undefined;
   /**
    * What to expect of the provenance: `--repo`, `--workflow` and `--ref`. Without `--repo`,
    * the repository can come from the source's policy file; `repositoryFrom` says which.

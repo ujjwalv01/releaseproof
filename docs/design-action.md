@@ -30,6 +30,9 @@ the package's own repository after a release:
   verified. Set it to the
   empty string to disable the fallback.
 
+- `compare-previous` is on: the release before this one must have been built by the same
+  repository, and provenance that it had may not be missing now. `"false"` turns it off.
+
 With `tarball` (a path inside the workspace) the action checks a packed tarball **before it
 is published** instead of a registry version. The package and version then come from the
 tarball's own `package.json`: the checkout's `package.json` is not read, because in a

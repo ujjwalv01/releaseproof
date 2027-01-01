@@ -12,6 +12,7 @@ import {
   countBySeverity,
   type Finding,
   type PolicyContext,
+  type PreviousRelease,
   type Severity,
   sortFindings,
 } from "../rules/types.js";
@@ -53,6 +54,10 @@ export interface VerdictInput {
    */
   rebuildSkipped?: boolean | undefined;
   expectations: Expectations;
+  /** A staged version whose provenance could not be seen; see `RuleContext`. */
+  provenanceHidden?: boolean | undefined;
+  /** The release before this one; undefined when it was not looked at. */
+  previous?: PreviousRelease | undefined;
   /** The policy file of the source commit; undefined when no commit was inspected. */
   policy?: PolicyContext | undefined;
 }
@@ -80,6 +85,8 @@ export function buildVerdict(input: VerdictInput): Verdict {
     rebuild: rebuilt,
     diff,
     provenance,
+    provenanceHidden: input.provenanceHidden,
+    previous: input.previous,
     expectations: input.expectations,
     rebuildWarnings: rebuild?.plan?.warnings ?? [],
     policy: input.policy,

@@ -1,3 +1,4 @@
+import { continuityRules } from "./continuity.js";
 import { fileRules } from "./files.js";
 import { manifestRules } from "./manifest.js";
 import { policyRules } from "./policy.js";
@@ -29,6 +30,7 @@ function sourceRules(context: RuleContext): Finding[] {
 
 export const ALL_RULES: Rule[] = [
   provenanceRules,
+  continuityRules,
   manifestRules,
   fileRules,
   sourceRules,
@@ -43,6 +45,7 @@ export function runRules(context: RuleContext, rules: Rule[] = ALL_RULES): Findi
 export * from "./acknowledge.js";
 export * from "./added-code.js";
 export * from "./code.js";
+export * from "./continuity.js";
 export * from "./expectations.js";
 export * from "./files.js";
 export * from "./manifest.js";

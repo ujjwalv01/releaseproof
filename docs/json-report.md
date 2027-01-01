@@ -24,6 +24,7 @@ field marked "optional" below as possibly absent.
 | `releaseproof` | string, optional | Version of the releaseproof CLI or Action that produced the report. |
 | `package` | object | The release that was checked. |
 | `provenance` | object | The result of verifying the Sigstore provenance. |
+| `previous` | object, optional | The release before this one and what its provenance says. Absent with `--no-previous` and for a local tarball. |
 | `source` | object, optional | Where the rebuild was made from, or with `--no-rebuild` would have been. Absent when there was nothing to rebuild from. |
 | `rebuild` | object, optional | The rebuild log. Absent when there was no source. With `--no-rebuild` it is present with `status: "skipped"`. |
 | `policy` | object, optional | The [policy file](./policy.md) of the source commit and what was taken from it. Absent when the commit has none, or when no commit was inspected. |
@@ -102,6 +103,18 @@ Each entry of `findings`:
 | `unsupported` | Provenance exists but is a format releaseproof cannot interpret (not GitHub Actions). |
 
 Only `verified` provenance can contribute to a `matches-source` verdict.
+
+### `previous`
+
+The release before the checked one, for the [continuity rules](./rules.md#continuity-rules).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `status` | `"found"`, `"first-release"` or `"unavailable"` | `"first-release"`: the registry lists no lower version. `"unavailable"`: the registry or the verification could not answer, so nothing was compared; `problem` says why. |
+| `version` | string, optional | The version of the previous release. |
+| `provenance` | string, optional | Its provenance status, one of those listed under [`provenance`](#provenance). Only with `"found"`. |
+| `source` | object, optional | What its certificate vouches for, with the same fields as `provenance.source`. Only when its provenance is `verified`. |
+| `problem` | string, optional | Why its provenance is not `verified`, or why it could not be read. |
 
 ### `source`
 

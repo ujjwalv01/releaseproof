@@ -19,7 +19,7 @@ GitHub Action are in [design-rebuild.md](design-rebuild.md) and
 
 ## How one check flows
 
-`runCheck` in [`check/run.ts`](../packages/core/src/check/run.ts) runs a check in eight steps:
+`runCheck` in [`check/run.ts`](../packages/core/src/check/run.ts) runs a check in nine steps:
 
 1. `parseSpec` ([`registry/spec.ts`](../packages/core/src/registry/spec.ts)) checks
    `<name>@<version>`. `fetchPublished` ([`fetch/published.ts`](../packages/core/src/fetch/published.ts))
@@ -30,19 +30,22 @@ GitHub Action are in [design-rebuild.md](design-rebuild.md) and
    which returns a `ProvenanceResult`. For a staged version without provenance,
    `findRekorProvenance` ([`provenance/rekor.ts`](../packages/core/src/provenance/rekor.ts)) is
    tried.
-3. `chooseSource` (`check/run.ts`) picks the `SourceRef` to rebuild from:
+3. `fetchPreviousRelease` ([`fetch/previous.ts`](../packages/core/src/fetch/previous.ts)) finds
+   the release before this one and its attestations, and `verifyProvenance` runs on them. A
+   problem here becomes a note, never an error.
+4. `chooseSource` (`check/run.ts`) picks the `SourceRef` to rebuild from:
    `sourceFromProvenance` ([`rebuild/source.ts`](../packages/core/src/rebuild/source.ts)) first,
    otherwise the repository and commit the user named. There may be none.
-4. `readTarball` ([`diff/tarball.ts`](../packages/core/src/diff/tarball.ts)) reads the release
+5. `readTarball` ([`diff/tarball.ts`](../packages/core/src/diff/tarball.ts)) reads the release
    tarball in memory.
-5. With a source, `rebuildPackage` ([`rebuild/run.ts`](../packages/core/src/rebuild/run.ts))
+6. With a source, `rebuildPackage` ([`rebuild/run.ts`](../packages/core/src/rebuild/run.ts))
    rebuilds the package in Docker and returns a `RebuildResult`.
-6. When the rebuild succeeded, `readTarball` reads the rebuilt tarball and `compareTarballs`
+7. When the rebuild succeeded, `readTarball` reads the rebuilt tarball and `compareTarballs`
    ([`diff/compare.ts`](../packages/core/src/diff/compare.ts)) returns a `DiffResult`.
-7. `buildVerdict` ([`verdict/verdict.ts`](../packages/core/src/verdict/verdict.ts)) calls
+8. `buildVerdict` ([`verdict/verdict.ts`](../packages/core/src/verdict/verdict.ts)) calls
    `runRules` ([`rules/index.ts`](../packages/core/src/rules/index.ts)) and decides the verdict
    and the exit code.
-8. `runCheck` returns a `CheckReport`. The CLI and the Action print it with `formatReport`
+9. `runCheck` returns a `CheckReport`. The CLI and the Action print it with `formatReport`
    ([`report/text.ts`](../packages/core/src/report/text.ts)), `renderMarkdown`
    ([`report/markdown.ts`](../packages/core/src/report/markdown.ts)) or as JSON.
 
@@ -62,11 +65,14 @@ Talks to the npm registry. `parseSpec` in `spec.ts` checks the package spec.
 [`auth.ts`](../packages/core/src/registry/auth.ts) holds `resolveToken`, which finds the token
 to send. [`client.ts`](../packages/core/src/registry/client.ts) holds `registryJson` and
 `registryBytes`, which send the requests with size limits and retries.
+[`versions.ts`](../packages/core/src/registry/versions.ts) holds `previousVersion`, which picks
+the release before a version by semver precedence.
 
 ### `fetch/`
 
 Downloads the release to check. `fetchPublished` in `published.ts` fetches a published version,
-and `fetchStaged` in `staged.ts` fetches a staged one.
+and `fetchStaged` in `staged.ts` fetches a staged one. `fetchPreviousRelease` in `previous.ts`
+fetches the attestations of the release before it, without its tarball.
 [`digests.ts`](../packages/core/src/fetch/digests.ts) works with release digests, and
 [`types.ts`](../packages/core/src/fetch/types.ts) holds the fetch types. Both fetch functions
 return a `ReleaseArtifact` with the tarball bytes, its digests and the attestations the registry
@@ -120,9 +126,10 @@ and `unifiedDiff` for text files.
 
 Turns what the check saw into findings. A rule is a pure function from a `RuleContext` to a list
 of `Finding`, with types in [`types.ts`](../packages/core/src/rules/types.ts). `ALL_RULES` in
-`index.ts` lists the five groups: `provenanceRules`, `manifestRules`, `fileRules`,
-`sourceRules` and `policyRules`. `runRules` runs them and sorts the findings. The rule files are
+`index.ts` lists the six groups: `provenanceRules`, `continuityRules`, `manifestRules`,
+`fileRules`, `sourceRules` and `policyRules`. `runRules` runs them and sorts the findings. The rule files are
 [`provenance.ts`](../packages/core/src/rules/provenance.ts),
+[`continuity.ts`](../packages/core/src/rules/continuity.ts),
 [`manifest.ts`](../packages/core/src/rules/manifest.ts),
 [`files.ts`](../packages/core/src/rules/files.ts),
 [`code.ts`](../packages/core/src/rules/code.ts),

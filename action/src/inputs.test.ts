@@ -128,6 +128,7 @@ describe("parseInputs", () => {
       [{ "fail-on": "sometimes" }, /non-zero, differs or never/],
       [{ "create-issue": "yes" }, /true or false/],
       [{ rekor: "sometimes" }, /Input "rekor" must be true or false/],
+      [{ "compare-previous": "maybe" }, /Input "compare-previous" must be true or false/],
       [{ policy: "sometimes" }, /Input "policy" must be true or false/],
       [{ policy: "0" }, /Input "policy" must be true or false/],
       [{ workflow: "release.yml" }, /Input "workflow" must be the path of a workflow file/],
@@ -183,6 +184,16 @@ describe("parseInputs with a stage id", () => {
   ])("parses rekor input %j to %j", (rekor, expected) => {
     const parsed = parseInputs(inputs({ rekor }), context());
     expect(parsed.rekor).toBe(expected);
+  });
+
+  it("compares with the previous release unless compare-previous is false", () => {
+    expect(parseInputs(inputs({}), context()).comparePrevious).toBe(true);
+    expect(parseInputs(inputs({ "compare-previous": "TRUE" }), context()).comparePrevious).toBe(
+      true,
+    );
+    expect(parseInputs(inputs({ "compare-previous": "false" }), context()).comparePrevious).toBe(
+      false,
+    );
   });
 
   it("writes no verification summary file unless vsa-path is given", () => {

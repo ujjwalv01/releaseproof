@@ -37,6 +37,8 @@ export interface CheckCommandOptions {
   offline?: boolean | undefined;
   /** False with --no-rekor. */
   rekor?: boolean | undefined;
+  /** False with --no-previous. */
+  previous?: boolean | undefined;
   /** False with --no-policy. */
   policy?: boolean | undefined;
   keepVolume?: boolean | undefined;
@@ -251,6 +253,7 @@ export async function runCheckCommand(
       memory: parseMemoryLimit(options.memory),
       offline: options.offline,
       rekor: options.rekor,
+      previous: options.previous,
       policy: options.policy,
       keepVolume: options.keepVolume,
       rebuild: options.rebuild,

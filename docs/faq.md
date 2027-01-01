@@ -35,6 +35,7 @@ Read it from top to bottom:
 | `Provenance VERIFIED` | The provenance's Sigstore signature and its subject's match to the downloaded tarball were verified; the repository, shortened commit and ref come from the certificate. This verifies the source identity, not that the source is harmless or that the rebuild matches. |
 | `workflow …, trigger …, … runner` | Known certificate details: which workflow built the release, which event triggered it, and whether its runner was GitHub-hosted or self-hosted. Missing details are omitted. |
 | `log https://search.sigstore.dev/…` | A link to the verified bundle's Rekor transparency-log entry by log index, with its integration time in UTC when that time is valid. This is the provenance entry's timestamp, not the time of this check; the line is omitted without a valid log index. |
+| `Previous` | The release before this one and the repository, workflow and trigger that its certificate names. When something differs from this release, a finding below says so; see [continuity rules](rules.md#continuity-rules). The line is absent with `--no-previous` and for a tarball checked with `--tarball`. |
 | `Rebuild OK (43s)` | The rebuild succeeded, taking 43 seconds; the rest names the Docker image tag, package manager/version and selected build script. This duration covers the rebuild, not the whole check. |
 | `image digest …` | The exact Docker image used, identified by its content digest rather than its movable tag; it pins the container image, not the package tarball. The text abbreviates the digest; [the JSON report](json-report.md#rebuild) keeps it in full, and the line is absent if Docker did not provide one. |
 | `Files` | Counts of non-directory paths: identical entries, entries present in both but changed, entries only in the release, and entries only in the rebuild. Archive metadata such as timestamps, ownership and ordering is ignored; permission-only differences have a separate ignored count when present (see [normalization and verdict rules](rules.md#verdict)). |
@@ -144,6 +145,32 @@ npx releaseproof check @myorg/pkg@1.2.3 \
   `refs/`) is a usage error with exit code `2`.
 
 In the GitHub Action the inputs are `workflow` and `ref`.
+
+---
+
+## What does releaseproof compare with the previous release (`--no-previous`)?
+
+Who built it. releaseproof verifies the provenance of the release before the one you check
+and compares the two certificates:
+
+- The previous release had provenance and this one has none: `provenance-dropped`, a high
+  finding. Your real releases come from CI with provenance; a release published from a
+  laptop with a stolen token does not.
+- Another repository built this one: `provenance-repository-changed`, critical.
+- Another workflow file, or another event, in the same repository: medium findings.
+
+A critical or high finding means the verdict is not MATCHES SOURCE, also when every file is
+identical. If the change was yours:
+
+- **You moved the package to another repository.** Name the new one with `--repo`; the
+  finding is then medium. Renaming or transferring a repository on GitHub is not a change.
+- **You published this version by hand, or stopped using provenance.** releaseproof cannot
+  tell that from a stolen token. `--no-previous` leaves the previous release out of the check.
+
+The comparison costs two small requests to the same registry: the list of versions and the
+attestations of the previous one. When something changed, the publish times are read as well,
+to make sure that the other release really came first. Its tarball is not downloaded, and its contents are not
+compared. Details and severities are in [docs/rules.md](rules.md#continuity-rules).
 
 ---
 
@@ -353,7 +380,7 @@ not make a check air-gapped, disable the rebuild's networked stages or skip Reko
 | Endpoint / stage | What can be contacted | Flag controlling it |
 | --- | --- | --- |
 | Sigstore trust root | `tuf-repo-cdn.sigstore.dev`, the default Sigstore TUF mirror | `--offline` uses the cached trust root when it is present and still valid. On a first run (no cache), or with an expired or corrupt cache, Sigstore contacts the mirror anyway. |
-| Release registry | `registry.npmjs.org` by default, or the host chosen with `--registry`, for metadata, tarballs, attestations and signing keys; redirects may contact a CDN | No flag disables these requests. `--registry` changes the registry, not whether it is contacted. |
+| Release registry | `registry.npmjs.org` by default, or the host chosen with `--registry`, for metadata, tarballs, attestations and signing keys, and for the package's version list and the previous release's attestations; redirects may contact a CDN | `--no-previous` skips the version list and the previous release. No flag disables the other requests. `--registry` changes the registry, not whether it is contacted. |
 | Source clone | `github.com` for the source commit; submodules may name additional hosts | No flag disables the clone when there is a source to rebuild. |
 | Docker image pulls | The image's registry (Docker Hub for the default `node:<major>-bookworm` image), including its authentication and download hosts | No flag disables image pulls. `--image` selects an image, not an offline mode. |
 | Dependency install | Registries and other dependency URLs in the project's configuration / lockfile; Corepack also downloads the package manager version the project pins (pnpm, Yarn, or npm when `packageManager` names npm). On Node 25 and later, which have no Corepack, Corepack itself comes from `registry.npmjs.org` | No flag disables network for the install stage. It is skipped only when the build planner finds it unnecessary. |

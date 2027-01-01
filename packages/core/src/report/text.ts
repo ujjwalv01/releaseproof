@@ -84,6 +84,32 @@ function provenanceLines(report: CheckReport): string {
   return row("Provenance", `${status}${why}`);
 }
 
+/** One row about the release before this one; nothing when it was not looked at. */
+function previousLine(report: CheckReport): string {
+  const { previous } = report;
+  if (!previous) {
+    return "";
+  }
+  if (previous.status === "first-release") {
+    return row("Previous", "none, this is the first release");
+  }
+  if (previous.status === "unavailable") {
+    return row("Previous", "not compared; see previous-release-note below");
+  }
+  const { source } = previous;
+  if (!source) {
+    return row("Previous", `${previous.version}, provenance ${previous.provenance}`);
+  }
+  const details = [
+    source.workflowPath ? `workflow ${source.workflowPath}` : "",
+    source.trigger ? `trigger ${source.trigger}` : "",
+  ].filter((part) => part !== "");
+  return row(
+    "Previous",
+    `${previous.version}, built from ${shortRepo(source.repository)}${details.length > 0 ? ` (${details.join(", ")})` : ""}`,
+  );
+}
+
 function rebuildLines(report: CheckReport): string {
   const { rebuild, source } = report;
   if (!rebuild) {
@@ -258,6 +284,7 @@ export function formatReport(report: CheckReport, options: FormatOptions = {}): 
     `${pkg.name}@${pkg.version} (${originText(pkg)}), ${pkg.files} files, sha512 ${pkg.sha512.slice(0, 12)}…`,
   );
   out += provenanceLines(report);
+  out += previousLine(report);
   out += rebuildLines(report);
   out += policyLine(report);
   out += filesLine(report);

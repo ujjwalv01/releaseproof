@@ -22,6 +22,10 @@ inputs:
     description: Look up a staged version's provenance in the Rekor transparency log (sends the tarball SHA-512 to Rekor). Only has effect with stage.
     required: false
     default: "true"
+  compare-previous:
+    description: Compare the provenance with that of the previous release of the package, and report when it is gone or names another repository, workflow or trigger. Set to "false" to skip it.
+    required: false
+    default: "true"
   policy:
     description: Use releaseproof.json from the source commit (build settings and acknowledged differences). Set to "false" to ignore it and judge every difference.
     required: false

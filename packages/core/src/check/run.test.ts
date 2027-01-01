@@ -50,6 +50,12 @@ function depsFor(input: {
       origin: { kind: "local", file: path.basename(filePath) },
       dist: null,
     }),
+    fetchPreviousRelease: async () => ({
+      version: "0.9.0",
+      purl: "pkg:npm/%40releaseproof/fixture@0.9.0",
+      sha512Hex: "0".repeat(128),
+      attestations: null,
+    }),
     fetchRegistryKeys: async () => [],
     verifyProvenance: async () => input.provenance ?? verifiedProvenance(),
     findRekorProvenance: async () => ({
@@ -683,6 +689,220 @@ describe("runCheck with a staged version", () => {
   });
 });
 
+describe("runCheck compares with the previous release (#162)", () => {
+  const spec = "@releaseproof/fixture@1.0.0";
+  const named = { repository: FIXTURE_REPOSITORY, commit: "b".repeat(40) };
+
+  /** The current version's provenance, and a verified one for 0.9.0. */
+  function depsWithPrevious(
+    current: ProvenanceResult,
+    before: ProvenanceResult = verifiedProvenance(),
+  ): CheckDeps {
+    return {
+      ...depsFor({ release: "clean" }),
+      verifyProvenance: async ({ purl }) => (purl.endsWith("@0.9.0") ? before : current),
+    };
+  }
+
+  it("says nothing when nothing changed, and records what it compared with", async () => {
+    const log = vi.fn();
+    const report = await runCheck({ spec, log }, depsWithPrevious(verifiedProvenance()));
+    expect(report.verdict.status).toBe("matches-source");
+    expect(report.verdict.findings).toEqual([]);
+    expect(report.previous).toEqual({
+      status: "found",
+      version: "0.9.0",
+      provenance: "verified",
+      source: verifiedProvenance().source,
+    });
+    expect(log).toHaveBeenCalledWith("comparing with the provenance of the previous release");
+  });
+
+  it("does not match a release without provenance after one with it, although every file does", async () => {
+    const report = await runCheck({ spec, ...named }, depsWithPrevious(missing));
+    expect(report.diff?.matches).toBe(true);
+    expect(report.verdict.status).toBe("differs-from-source");
+    expect(report.verdict.findings[0]).toMatchObject({
+      id: "provenance-dropped",
+      severity: "high",
+    });
+  });
+
+  it("names the dropped provenance when there is nothing to rebuild from either", async () => {
+    const report = await runCheck({ spec }, depsWithPrevious(missing));
+    expect(report.verdict.status).toBe("could-not-verify");
+    expect(report.verdict.reasons).toContain(
+      "1 finding(s) need attention regardless: provenance-dropped",
+    );
+  });
+
+  it("does not match a release that another repository built", async () => {
+    const fork = verifiedProvenance();
+    const report = await runCheck(
+      { spec },
+      depsWithPrevious(fork, {
+        ...fork,
+        source: {
+          ...(fork.source as NonNullable<typeof fork.source>),
+          repository: "https://github.com/acme/widgets",
+        },
+      }),
+    );
+    expect(report.verdict.status).toBe("differs-from-source");
+    expect(report.verdict.findings[0]).toMatchObject({
+      id: "provenance-repository-changed",
+      severity: "critical",
+    });
+  });
+
+  it.each([
+    ["the registry cannot answer", "fetchPreviousRelease"],
+    ["the verification cannot run", "verifyProvenance"],
+  ] as const)("notes that %s, and the rest of the check goes on", async (_, broken) => {
+    const deps = depsWithPrevious(missing);
+    const fail = async () => {
+      throw new ToolError("503");
+    };
+    const verify = deps.verifyProvenance;
+    const report = await runCheck(
+      { spec, ...named },
+      broken === "fetchPreviousRelease"
+        ? { ...deps, fetchPreviousRelease: fail }
+        : {
+            ...deps,
+            verifyProvenance: async (input, options) =>
+              input.purl.endsWith("@0.9.0") ? fail() : verify(input, options),
+          },
+    );
+    expect(report.previous).toMatchObject({ status: "unavailable", problem: "503" });
+    expect(report.verdict.status).toBe("matches-source");
+    expect(report.verdict.findings.map((f) => `${f.severity}:${f.id}`)).toEqual([
+      "medium:provenance-missing",
+      "info:previous-release-note",
+    ]);
+  });
+
+  it("does not hide a bug behind the note", async () => {
+    const deps = depsWithPrevious(missing);
+    await expect(
+      runCheck(
+        { spec },
+        {
+          ...deps,
+          fetchPreviousRelease: async () => {
+            throw new TypeError("bug");
+          },
+        },
+      ),
+    ).rejects.toThrow("bug");
+  });
+
+  it("notes a first release", async () => {
+    const report = await runCheck(
+      { spec },
+      { ...depsWithPrevious(verifiedProvenance()), fetchPreviousRelease: async () => null },
+    );
+    expect(report.previous).toEqual({ status: "first-release" });
+    expect(report.verdict.status).toBe("matches-source");
+    expect(report.verdict.findings.map((f) => f.id)).toEqual(["previous-release-note"]);
+  });
+
+  it("uses the registry and the token options of the check", async () => {
+    const deps = depsWithPrevious(verifiedProvenance());
+    const fetchPreviousRelease = vi.fn(deps.fetchPreviousRelease);
+    await runCheck({ spec, token: "tok" }, { ...deps, fetchPreviousRelease });
+    expect(fetchPreviousRelease).toHaveBeenCalledExactlyOnceWith(
+      { name: "@releaseproof/fixture", version: "1.0.0" },
+      expect.objectContaining({ registry: "https://registry.npmjs.org/", token: "tok" }),
+    );
+  });
+
+  it("looks at nothing with previous: false, and never for a tarball on disk", async () => {
+    const fetchPreviousRelease = vi.fn();
+    const deps = { ...depsWithPrevious(missing), fetchPreviousRelease };
+    const off = await runCheck({ spec, previous: false, ...named }, deps);
+    const local = await runCheck({ tarballPath: "fixture-1.0.0.tgz", ...named }, deps);
+    expect(fetchPreviousRelease).not.toHaveBeenCalled();
+    for (const report of [off, local]) {
+      expect(Object.keys(report)).not.toContain("previous");
+      expect(report.verdict.status).toBe("matches-source");
+    }
+  });
+
+  describe("when the previous release by number was published later", () => {
+    const release = (version: string) => ({
+      version,
+      purl: `pkg:npm/%40releaseproof/fixture@${version}`,
+      sha512Hex: "0".repeat(128),
+      attestations: null,
+    });
+    const deps = {
+      ...depsWithPrevious(missing),
+      // 0.9.0 has provenance, 0.8.0 has none.
+      fetchPreviousRelease: vi.fn<CheckDeps["fetchPreviousRelease"]>(async (_, options) =>
+        release(options?.byPublishTime ? "0.8.0" : "0.9.0"),
+      ),
+    };
+
+    it("compares with the one that was published before it", async () => {
+      const report = await runCheck({ spec, ...named }, deps);
+      expect(report.previous).toMatchObject({ version: "0.8.0", provenance: "missing" });
+      expect(report.verdict.status).toBe("matches-source");
+      expect(report.verdict.findings.map((f) => f.id)).not.toContain("provenance-dropped");
+    });
+
+    it("keeps the finding when the publish times cannot be read", async () => {
+      const report = await runCheck(
+        { spec, ...named },
+        {
+          ...deps,
+          fetchPreviousRelease: async (_, options) => {
+            if (options?.byPublishTime) {
+              throw new ToolError("larger than 32 MiB");
+            }
+            return release("0.9.0");
+          },
+        },
+      );
+      expect(report.verdict.findings[0]?.id).toBe("provenance-dropped");
+    });
+
+    it("does not look twice when nothing changed, or for a staged version", async () => {
+      deps.fetchPreviousRelease.mockClear();
+      await runCheck({ spec }, { ...deps, verifyProvenance: async () => verifiedProvenance() });
+      expect(deps.fetchPreviousRelease).toHaveBeenCalledTimes(1);
+      await runCheck({ stageId: "123e4567-e89b-12d3-a456-426614174000", ...named }, deps);
+      expect(deps.fetchPreviousRelease).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("calls a staged version's provenance dropped only when Rekor said there is none", async () => {
+    const stageId = "123e4567-e89b-12d3-a456-426614174000";
+    const deps = depsWithPrevious(missing);
+    const findings = async (options: object, overrides: Partial<CheckDeps> = {}) => {
+      const report = await runCheck({ stageId, ...named, ...options }, { ...deps, ...overrides });
+      return report.verdict.findings.map((f) => f.id);
+    };
+    expect(await findings({})).toContain("provenance-dropped");
+    const unknown = [
+      await findings({ rekor: false }),
+      await findings({ repository: undefined, commit: undefined }),
+      await findings(
+        {},
+        {
+          findRekorProvenance: async () => {
+            throw new ToolError("Rekor returned HTTP 503");
+          },
+        },
+      ),
+    ];
+    for (const ids of unknown) {
+      expect(ids).toContain("previous-release-note");
+      expect(ids).not.toContain("provenance-dropped");
+    }
+  });
+});
+
 describe("runCheck with a local tarball", () => {
   const tarballPath = path.join("some", "dir", "fixture-1.0.0.tgz");
   const named = { repository: FIXTURE_REPOSITORY, commit: "b".repeat(40) };
@@ -954,6 +1174,12 @@ describe("runCheck: reportVersion and releaseproof metadata (#24)", () => {
       fetchLocal: async () => {
         throw new Error("unexpected");
       },
+      fetchPreviousRelease: async () => ({
+        version: "0.9.0",
+        purl: "pkg:npm/%40releaseproof/fixture@0.9.0",
+        sha512Hex: "0".repeat(128),
+        attestations: null,
+      }),
       fetchRegistryKeys: async () => [],
       verifyProvenance: async () => verifiedProvenance(),
       findRekorProvenance: async () => {
@@ -1339,6 +1565,7 @@ describe("runCheck with a policy file in the source commit (#244)", () => {
       "high:file-added",
       "medium:provenance-missing",
       "info:policy-note",
+      "info:previous-release-note",
     ]);
     // The build settings are about how to build the commit, so they still apply.
     expect(report.rebuild?.plan?.nodeMajor).toBe(20);

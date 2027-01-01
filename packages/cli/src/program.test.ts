@@ -104,6 +104,22 @@ describe("releaseproof CLI", () => {
     expect(await parse("--no-policy")).toBe(false);
   });
 
+  it("has --no-previous, which is on unless the option is given", async () => {
+    const parse = async (...args: string[]) => {
+      const program = createProgram();
+      const command = program.commands.find((candidate) => candidate.name() === "check");
+      expect(command?.helpInformation()).toContain("--no-previous");
+      let seen: unknown;
+      command?.action((_spec: unknown, options: { previous?: boolean }) => {
+        seen = options.previous;
+      });
+      await program.parseAsync(["node", "releaseproof", "check", "x@1.0.0", ...args]);
+      return seen;
+    };
+    expect(await parse()).toBe(true);
+    expect(await parse("--no-previous")).toBe(false);
+  });
+
   it("offers --workflow and --ref with what a mismatch means", () => {
     const check = createProgram().commands.find((command) => command.name() === "check");
     const help = check?.helpInformation().replace(/\s+/g, " ");

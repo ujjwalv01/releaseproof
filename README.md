@@ -134,6 +134,7 @@ Package      sigstore@5.0.0 (registry.npmjs.org), 9 files, sha512 849a897e81bfâ€
 Provenance   VERIFIED  sigstore/sigstore-js@7d2900e on refs/heads/main
              workflow .github/workflows/release.yml, trigger push, github-hosted runner
              log https://search.sigstore.dev/?logIndex=1697019812, integrated 2026-06-01T21:02:50.000Z
+Previous     4.1.1, built from sigstore/sigstore-js (workflow .github/workflows/release.yml, trigger push)
 Rebuild      OK (28s)  node:22-bookworm, npm 10.9.9, build: "build" script of packages/client (run from the root)
              image digest node@sha256:9e8b1147e80ab337â€¦
 Files        9 identical, 0 changed, 0 only in release, 0 only in rebuild
@@ -187,7 +188,9 @@ parent directories are created; fields are described in [docs/json-report.md](./
 [SLSA verification summary](./docs/vsa.md), `--offline` to skip refreshing the Sigstore trust root, `--quiet` to suppress progress on
 stderr, `--keep-volume` to inspect the build afterwards, `--no-rebuild` to skip the rebuild
 (no Docker needed; the verdict is then always COULD NOT VERIFY, and the options that configure
-the rebuild are refused), `--no-policy` to ignore the source's policy file. Every rule and
+the rebuild are refused), `--no-previous` to leave the
+[previous release](./docs/faq.md#what-does-releaseproof-compare-with-the-previous-release---no-previous)
+out of the check, `--no-policy` to ignore the source's policy file. Every rule and
 severity is documented in [docs/rules.md](./docs/rules.md).
 
 A repository can keep its build settings and the differences it knows about in a
@@ -301,11 +304,13 @@ statement and what a signed one does and does not prove.
 
 - Fetching a published or staged version and verifying its provenance against the Sigstore
   trust root, with the certificate (not the build's own claim) as the source of truth.
+- Comparing the provenance with that of the previous release: provenance that is gone, or
+  that names another repository, is a finding even when every file matches.
 - Rebuilding a package from the certified commit in a hardened Docker container and
   comparing it with the release file by file.
 - Checking a tarball on disk before it is published (`--tarball`), against a clean build of
   the commit you name.
-- 47 rules with graded severity ([docs/rules.md](./docs/rules.md)) and a verdict that fails
+- 52 rules with graded severity ([docs/rules.md](./docs/rules.md)) and a verdict that fails
   closed: a failed rebuild is "could not verify", never "safe".
 - Tested against real releases: 11 popular packages rebuild bit-for-bit, 0 false alarms
   ([results](./docs/real-world-results.md)).

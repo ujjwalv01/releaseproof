@@ -11,6 +11,7 @@ const sections = [
   "top-level",
   "package",
   "provenance",
+  "previous",
   "source",
   "rebuild",
   "policy",
@@ -105,6 +106,12 @@ describe("docs/json-report.md", () => {
         origin: { kind: "local", file: "fixture-1.0.0.tgz" },
         dist: null,
       }),
+      fetchPreviousRelease: async () => ({
+        version: "0.9.0",
+        purl: "pkg:npm/%40releaseproof/fixture@0.9.0",
+        sha512Hex: "0".repeat(128),
+        attestations: null,
+      }),
       fetchRegistryKeys: async () => [],
       verifyProvenance: async () => verifiedProvenance(),
       findRekorProvenance: async () => {
@@ -128,6 +135,11 @@ describe("docs/json-report.md", () => {
     const fields = new Map([["top-level", Object.keys(report)]]);
     for (const section of sections.slice(1)) {
       const object = report[section as keyof CheckReport];
+      if (section === "previous" && report.package.origin === "local") {
+        // No registry is asked about a tarball on disk, so there is nothing to compare with.
+        expect(object).toBeUndefined();
+        continue;
+      }
       expect(object, `${section} must be present in the sample report`).toBeDefined();
       fields.set(section, Object.keys(object as object));
     }
@@ -178,6 +190,12 @@ describe("docs/json-report.md", () => {
       fetchLocal: async () => {
         throw new Error("unexpected local fetch");
       },
+      fetchPreviousRelease: async () => ({
+        version: "0.9.0",
+        purl: "pkg:npm/%40releaseproof/fixture@0.9.0",
+        sha512Hex: "0".repeat(128),
+        attestations: null,
+      }),
       fetchRegistryKeys: async () => [],
       verifyProvenance: async () => verifiedProvenance(),
       findRekorProvenance: async () => {

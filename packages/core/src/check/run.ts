@@ -3,6 +3,7 @@ import { compareTarballs, type DiffResult } from "../diff/compare.js";
 import { readTarball, type TarballContents } from "../diff/tarball.js";
 import { ToolError } from "../errors.js";
 import { fetchLocal } from "../fetch/local.js";
+import { fetchPreviousRelease } from "../fetch/previous.js";
 import { fetchPublished } from "../fetch/published.js";
 import { fetchStaged } from "../fetch/staged.js";
 import type { ReleaseArtifact } from "../fetch/types.js";
@@ -18,8 +19,10 @@ import {
 } from "../rebuild/run.js";
 import { type SourceRef, sourceFromProvenance, validateSource } from "../rebuild/source.js";
 import { parseSpec } from "../registry/spec.js";
+import { provenanceChanged } from "../rules/continuity.js";
 import { parseExpectedRef, parseExpectedWorkflow } from "../rules/expectations.js";
 import { normalizeGithubRepository } from "../rules/repository.js";
+import type { PreviousRelease } from "../rules/types.js";
 import { buildVerdict, type Verdict } from "../verdict/verdict.js";
 
 export interface CheckOptions {
@@ -72,6 +75,11 @@ export interface CheckOptions {
    * SHA-512 (sent to Rekor). Needs `repository`. Defaults to true.
    */
   rekor?: boolean | undefined;
+  /**
+   * Compare the provenance with that of the release before this one: two small requests to the
+   * same registry. Defaults to true; false is `--no-previous`. Never done for a tarball on disk.
+   */
+  previous?: boolean | undefined;
   tufCachePath?: string | undefined;
   keepVolume?: boolean | undefined;
   /**
@@ -91,6 +99,7 @@ export interface CheckDeps {
   fetchPublished: typeof fetchPublished;
   fetchStaged: typeof fetchStaged;
   fetchLocal: typeof fetchLocal;
+  fetchPreviousRelease: typeof fetchPreviousRelease;
   fetchRegistryKeys: typeof fetchRegistryKeys;
   verifyProvenance: typeof verifyProvenance;
   findRekorProvenance: typeof findRekorProvenance;
@@ -101,6 +110,7 @@ const defaultDeps: CheckDeps = {
   fetchPublished,
   fetchStaged,
   fetchLocal,
+  fetchPreviousRelease,
   fetchRegistryKeys,
   verifyProvenance,
   findRekorProvenance,
@@ -181,6 +191,8 @@ export interface CheckReport {
     files: number;
   };
   provenance: ProvenanceResult;
+  /** The release before this one. Absent when it was not looked at. */
+  previous?: PreviousRelease | undefined;
   source: SourceRef | undefined;
   rebuild: RebuildReport | undefined;
   /** Undefined when the source commit has no policy file, or no commit was inspected. */
@@ -270,7 +282,8 @@ export function chooseSource(
 /**
  * npm hides a staged version's attestations until approval but has already written the
  * provenance to Rekor. Looks it up there; anything short of a verified entry from the
- * expected repository leaves the result as it was, with a note saying why.
+ * expected repository leaves the result as it was, with a note saying why. `searched` is true
+ * when the log answered, so that "nothing there" can be told from "nobody looked".
  */
 async function provenanceFromRekor(
   artifact: ReleaseArtifact,
@@ -278,10 +291,10 @@ async function provenanceFromRekor(
   options: CheckOptions,
   deps: CheckDeps,
   log: (line: string) => void,
-): Promise<ProvenanceResult> {
-  const withNotes = (notes: string[]) => ({
-    ...provenance,
-    warnings: [...provenance.warnings, ...notes],
+): Promise<{ provenance: ProvenanceResult; searched: boolean }> {
+  const withNotes = (notes: string[], searched = false) => ({
+    provenance: { ...provenance, warnings: [...provenance.warnings, ...notes] },
+    searched,
   });
   if (!options.repository) {
     return withNotes([
@@ -299,12 +312,84 @@ async function provenanceFromRekor(
         onProgress: log,
       },
     );
-    return found.provenance ?? withNotes(found.notes);
+    return found.provenance
+      ? { provenance: found.provenance, searched: true }
+      : withNotes(found.notes, true);
   } catch (error) {
     if (!(error instanceof ToolError)) {
       throw error;
     }
     return withNotes([`Rekor lookup failed: ${error.message}`]);
+  }
+}
+
+/**
+ * The release before this one and what its verified provenance says. It can only add findings,
+ * so a problem on the way is reported as `unavailable` instead of stopping the check.
+ *
+ * The first look goes by version number, which needs one small request. When something is
+ * different from a release that was found that way, a second look makes sure that it really
+ * was published earlier: `express@4.22.3` is newer than `express@5.0.0`.
+ */
+async function previousRelease(
+  artifact: ReleaseArtifact,
+  provenance: ProvenanceResult,
+  registryOptions: Parameters<typeof fetchPreviousRelease>[1],
+  verifyOptions: Parameters<typeof verifyProvenance>[1],
+  deps: CheckDeps,
+): Promise<PreviousRelease> {
+  const first = await lookUpPrevious(artifact, registryOptions, verifyOptions, deps);
+  if (artifact.origin.kind !== "published" || !provenanceChanged(first, provenance)) {
+    return first;
+  }
+  const second = await lookUpPrevious(
+    artifact,
+    { ...registryOptions, byPublishTime: true },
+    verifyOptions,
+    deps,
+  );
+  // Without the publish times the difference stands: better a finding to explain than none.
+  return second.status === "unavailable" ? first : second;
+}
+
+async function lookUpPrevious(
+  artifact: ReleaseArtifact,
+  registryOptions: Parameters<typeof fetchPreviousRelease>[1],
+  verifyOptions: Parameters<typeof verifyProvenance>[1],
+  deps: CheckDeps,
+): Promise<PreviousRelease> {
+  let version: string | undefined;
+  try {
+    const previous = await deps.fetchPreviousRelease(
+      { name: artifact.name, version: artifact.version },
+      registryOptions,
+    );
+    if (!previous) {
+      return { status: "first-release" };
+    }
+    version = previous.version;
+    const provenance = await deps.verifyProvenance(
+      {
+        purl: previous.purl,
+        sha512Hex: previous.sha512Hex,
+        attestations: previous.attestations,
+      },
+      verifyOptions,
+    );
+    return {
+      status: "found",
+      version,
+      provenance: provenance.status,
+      ...(provenance.status === "verified" && provenance.source
+        ? { source: provenance.source }
+        : {}),
+      ...(provenance.problems.length > 0 ? { problem: provenance.problems.join("; ") } : {}),
+    };
+  } catch (error) {
+    if (!(error instanceof ToolError)) {
+      throw error;
+    }
+    return { status: "unavailable", ...(version ? { version } : {}), problem: error.message };
   }
 }
 
@@ -397,6 +482,8 @@ export async function runCheck(
   }
 
   let provenance: ProvenanceResult;
+  let provenanceHidden = false;
+  let previous: PreviousRelease | undefined;
   if (artifact.origin.kind === "local") {
     provenance = localProvenance();
     log("provenance: missing (a local tarball has none)");
@@ -412,24 +499,45 @@ export async function runCheck(
       log(`registry keys unavailable: ${error.message}`);
     }
     log("verifying provenance");
+    const verifyOptions = {
+      registryKeys,
+      offline: options.offline,
+      tufCachePath: options.tufCachePath,
+    };
     provenance = await deps.verifyProvenance(
       {
         purl: artifact.purl,
         sha512Hex: artifact.digests.sha512Hex,
         attestations: artifact.attestations,
       },
-      { registryKeys, offline: options.offline, tufCachePath: options.tufCachePath },
+      verifyOptions,
     );
-    if (
-      artifact.origin.kind === "staged" &&
-      provenance.status === "missing" &&
-      options.rekor !== false
-    ) {
-      provenance = await provenanceFromRekor(artifact, provenance, options, deps, log);
+    if (artifact.origin.kind === "staged" && provenance.status === "missing") {
+      let searched = false;
+      if (options.rekor !== false) {
+        ({ provenance, searched } = await provenanceFromRekor(
+          artifact,
+          provenance,
+          options,
+          deps,
+          log,
+        ));
+      }
+      provenanceHidden = !searched;
     }
     log(
       `provenance: ${provenance.status}${provenance.attestationSource === "rekor" ? " (from Rekor)" : ""}`,
     );
+    if (options.previous !== false) {
+      log("comparing with the provenance of the previous release");
+      previous = await previousRelease(
+        artifact,
+        provenance,
+        { ...registryOptions, registry },
+        verifyOptions,
+        deps,
+      );
+    }
   }
 
   const source = chooseSource(provenance, options, log);
@@ -488,6 +596,8 @@ export async function runCheck(
   const verdict = buildVerdict({
     artifact,
     provenance,
+    provenanceHidden,
+    previous,
     source,
     rebuild,
     release,
@@ -546,6 +656,7 @@ export async function runCheck(
       files: [...release.entries.values()].filter((entry) => entry.kind !== "directory").length,
     },
     provenance,
+    ...(previous ? { previous } : {}),
     source,
     rebuild: skipRebuild
       ? { status: "skipped", stages: [], durationMs: 0 }

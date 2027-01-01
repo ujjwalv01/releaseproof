@@ -66,6 +66,10 @@ export function createProgram(): Command {
       "skip looking up a staged version's provenance in the Rekor transparency log (the lookup sends Rekor the tarball's SHA-512)",
     )
     .option(
+      "--no-previous",
+      "do not compare the provenance with that of the previous release on the registry",
+    )
+    .option(
       "--no-policy",
       "do not use releaseproof.json from the source commit (its build settings, expected repository and acknowledged differences)",
     )

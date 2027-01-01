@@ -58,7 +58,14 @@ describe("runCheckCommand", () => {
     const { out, err, io: streams } = io();
     const code = await runCheckCommand(
       "x@1.0.0",
-      { repo: "https://github.com/o/r", node: "22", keepVolume: true, rekor: false, policy: false },
+      {
+        repo: "https://github.com/o/r",
+        node: "22",
+        keepVolume: true,
+        rekor: false,
+        previous: false,
+        policy: false,
+      },
       streams,
       { runCheck },
     );
@@ -69,6 +76,7 @@ describe("runCheckCommand", () => {
       nodeMajor: 22,
       keepVolume: true,
       rekor: false,
+      previous: false,
       policy: false,
       toolVersion: expect.stringMatching(/^\d+\.\d+\.\d+/),
     });

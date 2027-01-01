@@ -1,8 +1,8 @@
 # Rules and verdicts
 
 What `releaseproof check` reports, and how the verdict is decided. Every rule is a pure
-function of the release tarball, the rebuilt tarball, the diff and the provenance result;
-the same inputs always produce the same findings.
+function of the release tarball, the rebuilt tarball, the diff, the provenance result and
+the provenance of the release before it; the same inputs always produce the same findings.
 
 ## Verdict
 
@@ -59,6 +59,37 @@ so its source is always the one named with `--repo` and `--commit`.
 | `provenance-runner-self-hosted` | low | Built on a self-hosted runner. |
 | `publish-attestation-missing` | low | Provenance verifies but there is no registry publish attestation. Not reported for staged versions, which get one on approval. |
 | `provenance-note` | info | Warnings from verification, such as ignored unknown attestation types, and a `--workflow` or `--ref` that could not be checked because the provenance did not verify. |
+
+## Continuity rules
+
+Every check also verifies the provenance of the release before the checked one and compares
+the two certificates. The previous release is the highest version on the registry that is
+lower than the checked one by semver precedence. Prereleases only count when the checked
+version is one, and npm's `0.0.0-stage` placeholder never does. When something is different,
+the release is picked again among the versions published before the checked one, so that an
+old major is not compared with a later patch for the line before it. Only the attestations
+of that release are fetched, not its tarball.
+
+| Id | Severity | Triggers when |
+| --- | --- | --- |
+| `provenance-repository-changed` | critical / medium | Another repository built the previous release. GitHub's repository id decides, so a renamed or transferred repository is the same one, and a repository that was deleted and created again under its old name is not. Medium when `--repo` names the new repository: you know about the move. |
+| `provenance-dropped` | high | The previous release had verified provenance and this one has none, or has some that releaseproof cannot interpret. This is what a release published by hand with a stolen token looks like. |
+| `provenance-workflow-changed` | medium | Same repository, but another workflow file than for the previous release. |
+| `provenance-trigger-changed` | medium | Same repository, but the workflow was started by another event, for example `workflow_dispatch` after `push`. |
+| `previous-release-note` | info | There was nothing to compare with: a first release, a previous release without verified provenance, a registry that did not answer, or a staged version whose provenance could not be looked up. Also when the repository was renamed in between. |
+
+- A `previous-release-note` is never a sign that nothing changed. It says that nobody knows.
+- The registry hides the provenance of a staged version until approval. `provenance-dropped`
+  is only reported for one when the Rekor transparency log was asked and has none either.
+- Only one release back is compared. A second release without provenance after a first one is
+  not reported again.
+- How often this happens without an attack: of the last 20 releases of 53 popular packages,
+  657 followed a release with provenance (surveyed on 2027-01-01). None of them changed
+  repository, 4 had no provenance that could be compared (for example `vue@3.5.36` and
+  `prisma@7.10.0`), 5 came from another workflow file and 12 from another trigger, mostly in
+  projects that release both by hand and on a push. That is why the last two are only medium.
+- `--no-previous` (the Action's `compare-previous: "false"`) turns the comparison off. It is
+  never made for a tarball checked from disk with `--tarball`.
 
 ## package.json rules
 

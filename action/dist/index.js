@@ -32808,7 +32808,7 @@ var require_identifiers = __commonJS({
   "../node_modules/.pnpm/semver@7.8.5/node_modules/semver/internal/identifiers.js"(exports, module) {
     "use strict";
     var numeric = /^[0-9]+$/;
-    var compareIdentifiers = (a2, b) => {
+    var compareIdentifiers2 = (a2, b) => {
       if (typeof a2 === "number" && typeof b === "number") {
         return a2 === b ? 0 : a2 < b ? -1 : 1;
       }
@@ -32820,9 +32820,9 @@ var require_identifiers = __commonJS({
       }
       return a2 === b ? 0 : anum && !bnum ? -1 : bnum && !anum ? 1 : a2 < b ? -1 : 1;
     };
-    var rcompareIdentifiers = (a2, b) => compareIdentifiers(b, a2);
+    var rcompareIdentifiers = (a2, b) => compareIdentifiers2(b, a2);
     module.exports = {
-      compareIdentifiers,
+      compareIdentifiers: compareIdentifiers2,
       rcompareIdentifiers
     };
   }
@@ -32835,14 +32835,14 @@ var require_semver = __commonJS({
     var { MAX_LENGTH, MAX_SAFE_INTEGER } = require_constants7();
     var { safeRe: re2, t: t2 } = require_re();
     var parseOptions = require_parse_options();
-    var { compareIdentifiers } = require_identifiers();
+    var { compareIdentifiers: compareIdentifiers2 } = require_identifiers();
     var isPrereleaseIdentifier = (prerelease, identifier) => {
       const identifiers = identifier.split(".");
       if (identifiers.length > prerelease.length) {
         return false;
       }
       for (let i3 = 0; i3 < identifiers.length; i3++) {
-        if (compareIdentifiers(prerelease[i3], identifiers[i3]) !== 0) {
+        if (compareIdentifiers2(prerelease[i3], identifiers[i3]) !== 0) {
           return false;
         }
       }
@@ -32974,7 +32974,7 @@ var require_semver = __commonJS({
           } else if (a2 === b) {
             continue;
           } else {
-            return compareIdentifiers(a2, b);
+            return compareIdentifiers2(a2, b);
           }
         } while (++i3);
       }
@@ -32996,7 +32996,7 @@ var require_semver = __commonJS({
           } else if (a2 === b) {
             continue;
           } else {
-            return compareIdentifiers(a2, b);
+            return compareIdentifiers2(a2, b);
           }
         } while (++i3);
       }
@@ -55111,8 +55111,8 @@ var require_checkpoint = __commonJS({
     var SignedNote = class _SignedNote {
       note;
       signatures;
-      constructor(note, signatures) {
-        this.note = note;
+      constructor(note2, signatures) {
+        this.note = note2;
         this.signatures = signatures;
       }
       // Deserialize a SignedNote from a string
@@ -55162,8 +55162,8 @@ var require_checkpoint = __commonJS({
         this.logHash = logHash;
         this.rest = rest;
       }
-      static fromString(note) {
-        const lines = note.trimEnd().split("\n");
+      static fromString(note2) {
+        const lines = note2.trimEnd().split("\n");
         if (lines.length < 3) {
           throw new error_1.VerificationError({
             code: "TLOG_INCLUSION_PROOF_ERROR",
@@ -62415,8 +62415,8 @@ async function readResponseBytes(response, maxBytes, label) {
   }
   return Buffer.concat(chunks, total);
 }
-async function registryJson(path15, options = {}) {
-  const response = await request2(path15, "application/json", options);
+async function registryJson(path15, options = {}, document2 = {}) {
+  const response = await request2(path15, document2.accept ?? "application/json", options);
   if (response.status === 404) {
     return null;
   }
@@ -62425,7 +62425,7 @@ async function registryJson(path15, options = {}) {
   }
   const bytes = await readResponseBytes(
     response,
-    MAX_REGISTRY_JSON_BYTES,
+    document2.maxBytes ?? MAX_REGISTRY_JSON_BYTES,
     `registry response for ${path15}`
   );
   try {
@@ -63114,13 +63114,162 @@ async function fetchLocal(filePath, options = {}) {
   };
 }
 
-// ../packages/core/src/fetch/staged.ts
-var STAGE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// ../packages/core/src/registry/versions.ts
+var EXACT_VERSION_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+var MAX_VERSION_LENGTH = 256;
+var STAGE_PLACEHOLDER_VERSION = "0.0.0-stage";
+function parseVersion(version) {
+  if (version.length > MAX_VERSION_LENGTH) {
+    return void 0;
+  }
+  const match = EXACT_VERSION_RE.exec(version);
+  if (!match) {
+    return void 0;
+  }
+  return {
+    core: [match[1], match[2], match[3]],
+    prerelease: match[4] === void 0 ? [] : match[4].split(".")
+  };
+}
+function compareDigits(a2, b) {
+  const left = a2.replace(/^0+(?=\d)/, "");
+  const right = b.replace(/^0+(?=\d)/, "");
+  if (left.length !== right.length) {
+    return left.length - right.length;
+  }
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+function compareIdentifiers(a2, b) {
+  const aNumeric = /^\d+$/.test(a2);
+  const bNumeric = /^\d+$/.test(b);
+  if (aNumeric && bNumeric) {
+    return compareDigits(a2, b);
+  }
+  if (aNumeric !== bNumeric) {
+    return aNumeric ? -1 : 1;
+  }
+  return a2 < b ? -1 : a2 > b ? 1 : 0;
+}
+function compareParsed(a2, b) {
+  for (let index = 0; index < 3; index += 1) {
+    const order = compareDigits(a2.core[index], b.core[index]);
+    if (order !== 0) {
+      return order;
+    }
+  }
+  if (a2.prerelease.length === 0 || b.prerelease.length === 0) {
+    return b.prerelease.length - a2.prerelease.length;
+  }
+  for (let index = 0; index < Math.min(a2.prerelease.length, b.prerelease.length); index += 1) {
+    const order = compareIdentifiers(a2.prerelease[index], b.prerelease[index]);
+    if (order !== 0) {
+      return order;
+    }
+  }
+  return a2.prerelease.length - b.prerelease.length;
+}
+function previousVersion(versions, target) {
+  const wanted = parseVersion(target);
+  if (!wanted) {
+    return void 0;
+  }
+  let best;
+  for (const version of versions) {
+    if (version === STAGE_PLACEHOLDER_VERSION) {
+      continue;
+    }
+    const parsed = parseVersion(version);
+    if (!parsed || parsed.prerelease.length > 0 && wanted.prerelease.length === 0) {
+      continue;
+    }
+    if (compareParsed(parsed, wanted) < 0 && (!best || compareParsed(parsed, best.parsed) > 0)) {
+      best = { version, parsed };
+    }
+  }
+  return best?.version;
+}
+
+// ../packages/core/src/fetch/previous.ts
+var ABBREVIATED_DOCUMENT = "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*";
+var MAX_PACKAGE_DOCUMENT_BYTES = 128 * 1024 * 1024;
 function isRecord3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+function publishedBefore(time, versions, version) {
+  const at2 = (candidate) => {
+    const value = isRecord3(time) ? time[candidate] : void 0;
+    return typeof value === "string" ? Date.parse(value) : Number.NaN;
+  };
+  const target = at2(version);
+  if (Number.isNaN(target)) {
+    throw new ToolError(`Registry did not say when ${version} was published`);
+  }
+  return versions.filter((candidate) => at2(candidate) < target);
+}
+async function fetchPreviousRelease(spec, options = {}) {
+  const registry = normalizeRegistry(options.registry);
+  const token = resolveToken(registry, {
+    explicit: options.token,
+    env: options.env,
+    npmrcPaths: options.npmrcPaths
+  });
+  const requestOptions = { ...options, registry, token };
+  const document2 = await registryJson(
+    `/${spec.name.replace("/", "%2f")}`,
+    requestOptions,
+    {
+      accept: options.byPublishTime ? void 0 : ABBREVIATED_DOCUMENT,
+      maxBytes: MAX_PACKAGE_DOCUMENT_BYTES
+    }
+  );
+  if (document2 === null) {
+    throw new ToolError(`Registry has no package document for ${spec.name}`);
+  }
+  if (!isRecord3(document2) || document2.name !== spec.name || !isRecord3(document2.versions)) {
+    throw new ToolError(`Registry returned an unexpected package document for ${spec.name}`);
+  }
+  const versions = Object.keys(document2.versions);
+  const version = previousVersion(
+    options.byPublishTime ? publishedBefore(document2.time, versions, spec.version) : versions,
+    spec.version
+  );
+  if (version === void 0) {
+    return null;
+  }
+  const specString = `${spec.name}@${version}`;
+  const manifest = document2.versions[version];
+  const dist = readDist(isRecord3(manifest) ? manifest.dist : void 0);
+  const sha512 = dist.integrity ? sha512FromIntegrity(dist.integrity) : void 0;
+  if (!sha512) {
+    throw new ToolError(`Registry did not provide a sha512 integrity for ${specString}`);
+  }
+  let attestations = null;
+  if (dist.attestations) {
+    attestations = readAttestations(
+      await registryJson(
+        registryRelativePath(registry, dist.attestations.url, "attestations"),
+        requestOptions
+      )
+    );
+    if (!attestations) {
+      throw new ToolError(`Registry did not return the attestations it lists for ${specString}`);
+    }
+  }
+  return {
+    version,
+    purl: toPurl(spec.name, version),
+    sha512Hex: base64ToHex(sha512),
+    attestations
+  };
+}
+
+// ../packages/core/src/fetch/staged.ts
+var STAGE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isRecord4(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 function readItem(body, stageId) {
-  if (!isRecord3(body)) {
+  if (!isRecord4(body)) {
     throw new ToolError(`Registry returned an unexpected response for staged package ${stageId}`);
   }
   const item = { ...body, id: stageId };
@@ -63189,16 +63338,16 @@ async function fetchStaged(stageId, options = {}) {
 }
 
 // ../packages/core/src/provenance/keys.ts
-function isRecord4(value) {
+function isRecord5(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function readRegistryKeys(body) {
-  if (!isRecord4(body) || !Array.isArray(body.keys)) {
+  if (!isRecord5(body) || !Array.isArray(body.keys)) {
     return null;
   }
   const keys = [];
   for (const entry of body.keys) {
-    if (!isRecord4(entry) || typeof entry.keyid !== "string" || typeof entry.key !== "string") {
+    if (!isRecord5(entry) || typeof entry.keyid !== "string" || typeof entry.key !== "string") {
       return null;
     }
     const { expires } = entry;
@@ -63444,13 +63593,13 @@ var GIT_COMMIT_RE = /^[0-9a-f]{40}$/;
 var AttestationFormatError = class extends Error {
   name = "AttestationFormatError";
 };
-function isRecord5(value) {
+function isRecord6(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function read(value, ...path15) {
   let current = value;
   for (const key of path15) {
-    if (!isRecord5(current)) {
+    if (!isRecord6(current)) {
       return void 0;
     }
     current = current[key];
@@ -63459,7 +63608,7 @@ function read(value, ...path15) {
 }
 function decodeStatement(bundle) {
   const envelope = bundle.dsseEnvelope;
-  if (!isRecord5(envelope) || typeof envelope.payload !== "string") {
+  if (!isRecord6(envelope) || typeof envelope.payload !== "string") {
     throw new AttestationFormatError("bundle has no DSSE envelope with a payload");
   }
   if (envelope.payloadType !== INTOTO_PAYLOAD_TYPE) {
@@ -63471,12 +63620,12 @@ function decodeStatement(bundle) {
   } catch {
     throw new AttestationFormatError("DSSE payload is not valid JSON");
   }
-  if (!isRecord5(statement) || typeof statement._type !== "string" || typeof statement.predicateType !== "string" || !isRecord5(statement.predicate) || !Array.isArray(statement.subject)) {
+  if (!isRecord6(statement) || typeof statement._type !== "string" || typeof statement.predicateType !== "string" || !isRecord6(statement.predicate) || !Array.isArray(statement.subject)) {
     throw new AttestationFormatError("DSSE payload is not an in-toto statement");
   }
   const subject = [];
   for (const entry of statement.subject) {
-    if (!isRecord5(entry) || typeof entry.name !== "string" || !isRecord5(entry.digest)) {
+    if (!isRecord6(entry) || typeof entry.name !== "string" || !isRecord6(entry.digest)) {
       throw new AttestationFormatError("in-toto subject is malformed");
     }
     const digest = {};
@@ -63536,7 +63685,7 @@ function parseGithubPredicate(statement) {
   const workflowPath = read(p2, "buildDefinition", "externalParameters", "workflow", "path");
   const workflowRef = read(p2, "buildDefinition", "externalParameters", "workflow", "ref");
   const builderId = read(p2, "runDetails", "builder", "id");
-  const definition = isRecord5(p2.buildDefinition) ? p2.buildDefinition : void 0;
+  const definition = isRecord6(p2.buildDefinition) ? p2.buildDefinition : void 0;
   const dependencies = Array.isArray(definition?.resolvedDependencies) ? definition.resolvedDependencies : [];
   const sourceUri = read(dependencies[0], "uri");
   const commit = read(dependencies[0], "digest", "gitCommit");
@@ -63601,11 +63750,11 @@ var sigstoreVerifier = async (bundle, options) => {
   const signer = await (0, import_sigstore.verify)(bundle, verifyOptions);
   return { identity: signer.identity };
 };
-function isRecord6(value) {
+function isRecord7(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isBundleLike(bundle) {
-  return typeof bundle.mediaType === "string" && isRecord6(bundle.verificationMaterial) && isRecord6(bundle.dsseEnvelope);
+  return typeof bundle.mediaType === "string" && isRecord7(bundle.verificationMaterial) && isRecord7(bundle.dsseEnvelope);
 }
 function fail(result, status, problem) {
   result.status = status;
@@ -63614,14 +63763,14 @@ function fail(result, status, problem) {
 }
 function readKeyHint(bundle) {
   const material = bundle.verificationMaterial;
-  const publicKey = isRecord6(material) ? material.publicKey : void 0;
-  return isRecord6(publicKey) && typeof publicKey.hint === "string" ? publicKey.hint : void 0;
+  const publicKey = isRecord7(material) ? material.publicKey : void 0;
+  return isRecord7(publicKey) && typeof publicKey.hint === "string" ? publicKey.hint : void 0;
 }
 function readTransparencyLog(bundle) {
   const material = bundle.verificationMaterial;
-  const entries = isRecord6(material) ? material.tlogEntries : void 0;
+  const entries = isRecord7(material) ? material.tlogEntries : void 0;
   const first = Array.isArray(entries) ? entries[0] : void 0;
-  if (!isRecord6(first)) {
+  if (!isRecord7(first)) {
     return void 0;
   }
   const { logIndex, integratedTime } = first;
@@ -63632,14 +63781,14 @@ function readTransparencyLog(bundle) {
 }
 function statementSha256(bundle) {
   const envelope = bundle.dsseEnvelope;
-  const payload = isRecord6(envelope) ? envelope.payload : void 0;
+  const payload = isRecord7(envelope) ? envelope.payload : void 0;
   return typeof payload === "string" ? createHash3("sha256").update(Buffer.from(payload, "base64")).digest("hex") : void 0;
 }
 function signedLogTime(bundle) {
   const material = bundle.verificationMaterial;
-  const entries = isRecord6(material) ? material.tlogEntries : void 0;
+  const entries = isRecord7(material) ? material.tlogEntries : void 0;
   const first = Array.isArray(entries) && entries.length === 1 ? entries[0] : void 0;
-  if (!isRecord6(first) || !isRecord6(first.inclusionPromise)) {
+  if (!isRecord7(first) || !isRecord7(first.inclusionPromise)) {
     return void 0;
   }
   const { signedEntryTimestamp } = first.inclusionPromise;
@@ -63890,7 +64039,7 @@ var BUNDLE_V03 = "application/vnd.dev.sigstore.bundle.v0.3+json";
 var ENTRY_UUID_RE = /^(?:[0-9a-f]{16})?[0-9a-f]{64}$/;
 var HEX_RE = /^(?:[0-9a-f]{2})+$/;
 var BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
-function isRecord7(value) {
+function isRecord8(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isBase64(value) {
@@ -63997,11 +64146,11 @@ function npmGithubStatement(der, subject) {
   return Buffer.from(JSON.stringify(statement), "utf8");
 }
 function bundleFromRekorEntry(entry, subject) {
-  if (!isRecord7(entry) || !isBase64(entry.body)) {
+  if (!isRecord8(entry) || !isBase64(entry.body)) {
     return { skipped: "malformed log entry" };
   }
   const { logIndex, integratedTime, logID, verification } = entry;
-  if (!isIndex(logIndex) || !isIndex(integratedTime) || !isHex(logID) || !isRecord7(verification)) {
+  if (!isIndex(logIndex) || !isIndex(integratedTime) || !isHex(logID) || !isRecord8(verification)) {
     return { skipped: "malformed log entry" };
   }
   let body;
@@ -64010,15 +64159,15 @@ function bundleFromRekorEntry(entry, subject) {
   } catch {
     return { skipped: `entry ${logIndex} has a malformed body` };
   }
-  if (!isRecord7(body) || body.kind !== "dsse" || body.apiVersion !== "0.0.1") {
-    const kind = isRecord7(body) ? `${String(body.kind)} ${String(body.apiVersion)}` : "unknown";
+  if (!isRecord8(body) || body.kind !== "dsse" || body.apiVersion !== "0.0.1") {
+    const kind = isRecord8(body) ? `${String(body.kind)} ${String(body.apiVersion)}` : "unknown";
     return { skipped: `entry ${logIndex} is a ${kind} entry, not a DSSE attestation` };
   }
-  const spec = isRecord7(body.spec) ? body.spec : {};
+  const spec = isRecord8(body.spec) ? body.spec : {};
   const signatures = Array.isArray(spec.signatures) ? spec.signatures : [];
   const [signature] = signatures;
-  const payloadHash = isRecord7(spec.payloadHash) ? spec.payloadHash : {};
-  if (signatures.length !== 1 || !isRecord7(signature) || !isBase64(signature.signature) || !isBase64(signature.verifier) || payloadHash.algorithm !== "sha256" || !isHex(payloadHash.value)) {
+  const payloadHash = isRecord8(spec.payloadHash) ? spec.payloadHash : {};
+  if (signatures.length !== 1 || !isRecord8(signature) || !isBase64(signature.signature) || !isBase64(signature.verifier) || payloadHash.algorithm !== "sha256" || !isHex(payloadHash.value)) {
     return { skipped: `entry ${logIndex} is not a single-signature DSSE entry` };
   }
   const der = certificateDer(Buffer.from(signature.verifier, "base64").toString("utf8"));
@@ -64026,7 +64175,7 @@ function bundleFromRekorEntry(entry, subject) {
     return { skipped: `entry ${logIndex} is not signed with a certificate` };
   }
   const candidates = [];
-  const stored = isRecord7(entry.attestation) ? entry.attestation.data : void 0;
+  const stored = isRecord8(entry.attestation) ? entry.attestation.data : void 0;
   if (isBase64(stored)) {
     candidates.push(Buffer.from(stored, "base64"));
   }
@@ -64053,7 +64202,7 @@ function bundleFromRekorEntry(entry, subject) {
     tlogEntry.inclusionPromise = { signedEntryTimestamp: verification.signedEntryTimestamp };
   }
   const proof = verification.inclusionProof;
-  if (isRecord7(proof)) {
+  if (isRecord8(proof)) {
     const hashes = Array.isArray(proof.hashes) ? proof.hashes : [];
     if (!isIndex(proof.logIndex) || !isIndex(proof.treeSize) || !isHex(proof.rootHash) || typeof proof.checkpoint !== "string" || !hashes.every(isHex)) {
       return { skipped: `entry ${logIndex} has a malformed inclusion proof` };
@@ -64106,7 +64255,7 @@ async function findRekorAttestations(subject, options = {}) {
       continue;
     }
     const response = await rekorRequest(`api/v1/log/entries/${uuid}`, options);
-    const entry = isRecord7(response) ? response[uuid] : void 0;
+    const entry = isRecord8(response) ? response[uuid] : void 0;
     const converted = bundleFromRekorEntry(entry, { purl: subject.purl, sha512Hex: sha512 });
     if ("skipped" in converted) {
       result.skipped.push(`Rekor ${converted.skipped}`);
@@ -71948,7 +72097,7 @@ var ACKNOWLEDGEABLE_RULES = /* @__PURE__ */ new Map([
   ["lifecycle-script-added", "field"],
   ["lifecycle-script-changed", "field"]
 ]);
-function isRecord8(value) {
+function isRecord9(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 var UNPRINTABLE2 = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
@@ -71993,7 +72142,7 @@ function pathMatches(pattern, path15) {
 }
 function parseAcknowledgement(value, index, problems) {
   const where = `acknowledge[${index}]`;
-  if (!isRecord8(value)) {
+  if (!isRecord9(value)) {
     problems.push(`${where} must be an object with "rule", "path" or "field", and "reason"`);
     return void 0;
   }
@@ -72054,7 +72203,7 @@ function parsePolicy(text2) {
   } catch {
     return { policy, problems: ["is not valid JSON; nothing in it is used"] };
   }
-  if (!isRecord8(json2)) {
+  if (!isRecord9(json2)) {
     return { policy, problems: ["must be a JSON object; nothing in it is used"] };
   }
   for (const key of Object.keys(json2)) {
@@ -72075,7 +72224,7 @@ function parsePolicy(text2) {
     }
   }
   if (json2.build !== void 0) {
-    if (!isRecord8(json2.build)) {
+    if (!isRecord9(json2.build)) {
       problems.push('"build" must be an object with "command" and/or "node"');
     } else {
       for (const key of Object.keys(json2.build)) {
@@ -72132,14 +72281,14 @@ function describeAcknowledgement(entry) {
 var InspectionError = class extends Error {
   name = "InspectionError";
 };
-function isRecord9(value) {
+function isRecord10(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function optionalString2(value) {
   return typeof value === "string" ? value : void 0;
 }
 function stringRecord(value) {
-  if (!isRecord9(value)) {
+  if (!isRecord10(value)) {
     return void 0;
   }
   const out = {};
@@ -72157,7 +72306,7 @@ var POLICY_FILE_PROBLEMS = /* @__PURE__ */ new Map([
 ]);
 var POLICY_FILE_UNREADABLE = "could not be read";
 function parsePolicyFile(value, dir) {
-  if (!isRecord9(value)) {
+  if (!isRecord10(value)) {
     return void 0;
   }
   const path15 = dir === "." ? POLICY_FILE : `${dir}/${POLICY_FILE}`;
@@ -72168,7 +72317,7 @@ function parsePolicyFile(value, dir) {
   return { path: path15, problem: POLICY_FILE_PROBLEMS.get(code) ?? POLICY_FILE_UNREADABLE };
 }
 function parseProjectFiles(value) {
-  const details = isRecord9(value.lockfileDetails) ? value.lockfileDetails : {};
+  const details = isRecord10(value.lockfileDetails) ? value.lockfileDetails : {};
   return {
     lockfiles: Array.isArray(value.lockfiles) ? value.lockfiles.filter((entry) => typeof entry === "string") : [],
     lockfileDetails: {
@@ -72183,7 +72332,7 @@ function parseProjectFiles(value) {
   };
 }
 function parsePackage(value) {
-  if (!isRecord9(value) || typeof value.dir !== "string") {
+  if (!isRecord10(value) || typeof value.dir !== "string") {
     throw new InspectionError("package entry is malformed");
   }
   if (value.dir.includes("\0")) {
@@ -72193,7 +72342,7 @@ function parsePackage(value) {
     throw new InspectionError(`package directory "${value.dir}" is not inside the repository`);
   }
   const policy = parsePolicyFile(value.policy, value.dir);
-  const publishConfig = isRecord9(value.publishConfig) ? value.publishConfig : void 0;
+  const publishConfig = isRecord10(value.publishConfig) ? value.publishConfig : void 0;
   if (typeof publishConfig?.directory === "string" && publishConfig.directory.includes("\0")) {
     throw new InspectionError("publishConfig.directory contains NUL");
   }
@@ -72206,15 +72355,15 @@ function parsePackage(value) {
     packageManager: optionalString2(value.packageManager),
     publishConfig,
     engines: stringRecord(value.engines),
-    ...isRecord9(value.volta) ? { volta: { node: optionalString2(value.volta.node) } } : {},
+    ...isRecord10(value.volta) ? { volta: { node: optionalString2(value.volta.node) } } : {},
     hasWorkspaces: typeof value.hasWorkspaces === "boolean" ? value.hasWorkspaces : void 0,
     lockfiles: Array.isArray(value.lockfiles) ? value.lockfiles.filter((entry) => typeof entry === "string") : void 0,
     ...policy ? { policy } : {},
-    ...isRecord9(value.project) ? { project: parseProjectFiles(value.project) } : {}
+    ...isRecord10(value.project) ? { project: parseProjectFiles(value.project) } : {}
   };
 }
 function parseInspection(json2) {
-  if (!isRecord9(json2)) {
+  if (!isRecord10(json2)) {
     throw new InspectionError("inspection is not an object");
   }
   if (typeof json2.commit !== "string" || !/^[0-9a-f]{40}$/.test(json2.commit)) {
@@ -73231,6 +73380,138 @@ function sourceFromProvenance(provenance) {
   return validateSource({ repository, commit, ref, workflowPath, verified: true });
 }
 
+// ../packages/core/src/rules/continuity.ts
+function sameRepository(a2, b) {
+  if (a2.repositoryId && b.repositoryId) {
+    return a2.repositoryId === b.repositoryId;
+  }
+  return normalizeGithubRepository(a2.repository) === normalizeGithubRepository(b.repository);
+}
+function provenanceChanged(previous, provenance) {
+  const before = previous.source;
+  if (previous.provenance !== "verified" || !before || provenance.status === "invalid") {
+    return false;
+  }
+  const now = provenance.status === "verified" ? provenance.source : void 0;
+  return !now || !sameRepository(before, now) || before.workflowPath !== now.workflowPath || before.trigger !== now.trigger;
+}
+function builtBy(source) {
+  return source.workflowPath ? `${source.repository} (${source.workflowPath})` : `${source.repository}`;
+}
+function note(title, detail) {
+  return { id: "previous-release-note", severity: "info", title, detail };
+}
+function continuityRules(context4) {
+  const { previous, provenance } = context4;
+  if (!previous) {
+    return [];
+  }
+  if (previous.status === "first-release") {
+    return [
+      note(
+        "no earlier release to compare the provenance with",
+        "The registry lists no lower version of this package, so this is its first release as far as releaseproof can see."
+      )
+    ];
+  }
+  const version = previous.version ?? "the previous release";
+  if (previous.status === "unavailable") {
+    return [
+      note(
+        "the provenance was not compared with the previous release",
+        `${previous.problem ?? "The previous release could not be read"}. Whether this release was built the way the previous one was is unknown.`
+      )
+    ];
+  }
+  const before = previous.source;
+  if (previous.provenance !== "verified" || !before) {
+    return [
+      note(
+        `the previous release, ${version}, has no verified provenance to compare with`,
+        `The provenance of ${version} is ${previous.provenance ?? "missing"}${previous.problem ? ` (${previous.problem})` : ""}, so it says nothing about how this package is usually built.`
+      )
+    ];
+  }
+  if (provenance.status === "missing" && context4.provenanceHidden) {
+    return [
+      note(
+        "the provenance could not be compared with the previous release",
+        `${version} was built by ${builtBy(before)}. The registry hides the provenance of a staged version until it is approved, and it was not looked up in the Rekor transparency log, so releaseproof cannot tell whether this version has any.`
+      )
+    ];
+  }
+  if (provenance.status === "missing" || provenance.status === "unsupported") {
+    return [
+      {
+        id: "provenance-dropped",
+        severity: "high",
+        title: `the previous release, ${version}, had verified provenance and this one does not`,
+        detail: `${version} was built by ${builtBy(before)}; for this version the provenance is ${provenance.status}. A release published by hand with a stolen token looks exactly like this. Find out why it was not published by the usual workflow before you trust it.`,
+        evidence: {
+          previous: version,
+          previousRepository: before.repository,
+          previousWorkflow: before.workflowPath,
+          status: provenance.status
+        }
+      }
+    ];
+  }
+  const now = provenance.source;
+  if (provenance.status !== "verified" || !now) {
+    return [];
+  }
+  if (!sameRepository(before, now)) {
+    const recreated = normalizeGithubRepository(before.repository) === normalizeGithubRepository(now.repository);
+    const named = !recreated && context4.expectations.repositoryFrom !== "policy" && context4.expectations.repository !== void 0 && normalizeGithubRepository(context4.expectations.repository) === normalizeGithubRepository(now.repository);
+    return [
+      {
+        id: "provenance-repository-changed",
+        severity: named ? "medium" : "critical",
+        title: recreated ? `built from a different repository than ${version}, under the same name` : `built from ${now.repository}; ${version} was built from ${before.repository}`,
+        detail: recreated ? `Both certificates name ${now.repository}, but GitHub's repository id changed from ${before.repositoryId} to ${now.repositoryId}: the repository was deleted and created again, possibly by someone else.` : named ? "The package moved to another repository. It is the one you named with --repo, so this is for your information." : "Another repository built this release. That is what a hijacked trusted-publisher configuration or a publish from a fork looks like. If the package really moved, name the new repository with --repo.",
+        evidence: {
+          previous: version,
+          previousRepository: before.repository,
+          repository: now.repository,
+          ...before.repositoryId && now.repositoryId ? { previousRepositoryId: before.repositoryId, repositoryId: now.repositoryId } : {}
+        }
+      }
+    ];
+  }
+  const findings = [];
+  if (normalizeGithubRepository(before.repository) !== normalizeGithubRepository(now.repository)) {
+    findings.push(
+      note(
+        `the repository was renamed since ${version}`,
+        `${before.repository} is now ${now.repository}; GitHub's repository id is the same, so it is the same repository.`
+      )
+    );
+  }
+  if (before.workflowPath && now.workflowPath && before.workflowPath !== now.workflowPath) {
+    findings.push({
+      id: "provenance-workflow-changed",
+      severity: "medium",
+      title: `built by ${now.workflowPath}; ${version} was built by ${before.workflowPath}`,
+      detail: "Another workflow of the same repository published this release. Often a renamed or reorganised release workflow; a workflow file added by an attacker looks the same. Read the new file once.",
+      evidence: {
+        previous: version,
+        previousWorkflow: before.workflowPath,
+        workflow: now.workflowPath
+      }
+    });
+  }
+  if (before.trigger && now.trigger && before.trigger !== now.trigger) {
+    findings.push({
+      id: "provenance-trigger-changed",
+      severity: "medium",
+      title: `published from a "${now.trigger}" run; ${version} came from a "${before.trigger}" run`,
+      detail: "The release workflow was started in another way than last time, for example by hand. Make sure you know who started it.",
+      evidence: { previous: version, previousTrigger: before.trigger, trigger: now.trigger }
+    });
+  }
+  return findings;
+}
+
 // ../packages/core/src/rules/expectations.ts
 var WORKFLOW_PATH_RE = /^\.github\/workflows\/[^/\\\s]+\.ya?ml$/u;
 var REF_PATTERN_RE = /^refs\/[^\s~^:?[\\\p{Cc}]+$/u;
@@ -74174,8 +74455,8 @@ function provenanceRules(context4) {
       ["--ref", expectedRef]
     ]) {
       if (expected !== void 0) {
-        const note = `${option} ${expected} could not be checked: provenance is ${provenance.status}`;
-        findings.push({ id: "provenance-note", severity: "info", title: note, detail: note });
+        const note2 = `${option} ${expected} could not be checked: provenance is ${provenance.status}`;
+        findings.push({ id: "provenance-note", severity: "info", title: note2, detail: note2 });
       }
     }
   }
@@ -74274,6 +74555,7 @@ function sourceRules(context4) {
 }
 var ALL_RULES = [
   provenanceRules,
+  continuityRules,
   manifestRules,
   fileRules,
   sourceRules,
@@ -74303,6 +74585,8 @@ function buildVerdict(input) {
     rebuild: rebuilt,
     diff,
     provenance,
+    provenanceHidden: input.provenanceHidden,
+    previous: input.previous,
     expectations: input.expectations,
     rebuildWarnings: rebuild?.plan?.warnings ?? [],
     policy: input.policy
@@ -74409,6 +74693,7 @@ var defaultDeps = {
   fetchPublished,
   fetchStaged,
   fetchLocal,
+  fetchPreviousRelease,
   fetchRegistryKeys,
   verifyProvenance,
   findRekorProvenance,
@@ -74479,9 +74764,9 @@ function chooseSource(provenance, options, log) {
   return void 0;
 }
 async function provenanceFromRekor(artifact, provenance, options, deps, log) {
-  const withNotes = (notes) => ({
-    ...provenance,
-    warnings: [...provenance.warnings, ...notes]
+  const withNotes = (notes, searched = false) => ({
+    provenance: { ...provenance, warnings: [...provenance.warnings, ...notes] },
+    searched
   });
   if (!options.repository) {
     return withNotes([
@@ -74499,12 +74784,58 @@ async function provenanceFromRekor(artifact, provenance, options, deps, log) {
         onProgress: log
       }
     );
-    return found.provenance ?? withNotes(found.notes);
+    return found.provenance ? { provenance: found.provenance, searched: true } : withNotes(found.notes, true);
   } catch (error2) {
     if (!(error2 instanceof ToolError)) {
       throw error2;
     }
     return withNotes([`Rekor lookup failed: ${error2.message}`]);
+  }
+}
+async function previousRelease(artifact, provenance, registryOptions, verifyOptions, deps) {
+  const first = await lookUpPrevious(artifact, registryOptions, verifyOptions, deps);
+  if (artifact.origin.kind !== "published" || !provenanceChanged(first, provenance)) {
+    return first;
+  }
+  const second = await lookUpPrevious(
+    artifact,
+    { ...registryOptions, byPublishTime: true },
+    verifyOptions,
+    deps
+  );
+  return second.status === "unavailable" ? first : second;
+}
+async function lookUpPrevious(artifact, registryOptions, verifyOptions, deps) {
+  let version;
+  try {
+    const previous = await deps.fetchPreviousRelease(
+      { name: artifact.name, version: artifact.version },
+      registryOptions
+    );
+    if (!previous) {
+      return { status: "first-release" };
+    }
+    version = previous.version;
+    const provenance = await deps.verifyProvenance(
+      {
+        purl: previous.purl,
+        sha512Hex: previous.sha512Hex,
+        attestations: previous.attestations
+      },
+      verifyOptions
+    );
+    return {
+      status: "found",
+      version,
+      provenance: provenance.status,
+      ...provenance.status === "verified" && provenance.source ? { source: provenance.source } : {},
+      ...provenance.problems.length > 0 ? { problem: provenance.problems.join("; ") } : {}
+    };
+  } catch (error2) {
+    if (!(error2 instanceof ToolError)) {
+      throw error2;
+    }
+    return { status: "unavailable", ...version ? { version } : {}, problem: error2.message };
   }
 }
 function localProvenance() {
@@ -74572,6 +74903,8 @@ async function runCheck(options, deps = defaultDeps) {
     );
   }
   let provenance;
+  let provenanceHidden = false;
+  let previous;
   if (artifact.origin.kind === "local") {
     provenance = localProvenance();
     log("provenance: missing (a local tarball has none)");
@@ -74587,20 +74920,45 @@ async function runCheck(options, deps = defaultDeps) {
       log(`registry keys unavailable: ${error2.message}`);
     }
     log("verifying provenance");
+    const verifyOptions = {
+      registryKeys,
+      offline: options.offline,
+      tufCachePath: options.tufCachePath
+    };
     provenance = await deps.verifyProvenance(
       {
         purl: artifact.purl,
         sha512Hex: artifact.digests.sha512Hex,
         attestations: artifact.attestations
       },
-      { registryKeys, offline: options.offline, tufCachePath: options.tufCachePath }
+      verifyOptions
     );
-    if (artifact.origin.kind === "staged" && provenance.status === "missing" && options.rekor !== false) {
-      provenance = await provenanceFromRekor(artifact, provenance, options, deps, log);
+    if (artifact.origin.kind === "staged" && provenance.status === "missing") {
+      let searched = false;
+      if (options.rekor !== false) {
+        ({ provenance, searched } = await provenanceFromRekor(
+          artifact,
+          provenance,
+          options,
+          deps,
+          log
+        ));
+      }
+      provenanceHidden = !searched;
     }
     log(
       `provenance: ${provenance.status}${provenance.attestationSource === "rekor" ? " (from Rekor)" : ""}`
     );
+    if (options.previous !== false) {
+      log("comparing with the provenance of the previous release");
+      previous = await previousRelease(
+        artifact,
+        provenance,
+        { ...registryOptions, registry },
+        verifyOptions,
+        deps
+      );
+    }
   }
   const source = chooseSource(provenance, options, log);
   const release = readTarball(artifact.tarball);
@@ -74653,6 +75011,8 @@ async function runCheck(options, deps = defaultDeps) {
   const verdict = buildVerdict({
     artifact,
     provenance,
+    provenanceHidden,
+    previous,
     source,
     rebuild,
     release,
@@ -74702,6 +75062,7 @@ async function runCheck(options, deps = defaultDeps) {
       files: [...release.entries.values()].filter((entry) => entry.kind !== "directory").length
     },
     provenance,
+    ...previous ? { previous } : {},
     source,
     rebuild: skipRebuild ? { status: "skipped", stages: [], durationMs: 0 } : rebuild ? rebuildReport(rebuild, rebuildDurationMs, options.keepVolume) : void 0,
     policy,
@@ -74746,8 +75107,8 @@ function findingBullets(findings) {
     }
   }
   return [...groups].map(([id, { severity, count: count4, acknowledged }]) => {
-    const note = acknowledged === 0 ? "" : acknowledged === count4 ? " acknowledged by the source's policy file" : ` ${acknowledged} acknowledged by the source's policy file`;
-    return `- **${severity}** [\`${id}\`](${ruleUrl(id)})${count4 > 1 ? ` (${count4})` : ""}${note}
+    const note2 = acknowledged === 0 ? "" : acknowledged === count4 ? " acknowledged by the source's policy file" : ` ${acknowledged} acknowledged by the source's policy file`;
+    return `- **${severity}** [\`${id}\`](${ruleUrl(id)})${count4 > 1 ? ` (${count4})` : ""}${note2}
 `;
   });
 }
@@ -74888,6 +75249,30 @@ function provenanceLines(report2) {
   }
   const why = provenance.problems.length > 0 ? `  ${provenance.problems.join("; ")}` : "";
   return row("Provenance", `${status}${why}`);
+}
+function previousLine(report2) {
+  const { previous } = report2;
+  if (!previous) {
+    return "";
+  }
+  if (previous.status === "first-release") {
+    return row("Previous", "none, this is the first release");
+  }
+  if (previous.status === "unavailable") {
+    return row("Previous", "not compared; see previous-release-note below");
+  }
+  const { source } = previous;
+  if (!source) {
+    return row("Previous", `${previous.version}, provenance ${previous.provenance}`);
+  }
+  const details = [
+    source.workflowPath ? `workflow ${source.workflowPath}` : "",
+    source.trigger ? `trigger ${source.trigger}` : ""
+  ].filter((part) => part !== "");
+  return row(
+    "Previous",
+    `${previous.version}, built from ${shortRepo(source.repository)}${details.length > 0 ? ` (${details.join(", ")})` : ""}`
+  );
 }
 function rebuildLines(report2) {
   const { rebuild, source } = report2;
@@ -75051,6 +75436,7 @@ function formatReport(report2, options = {}) {
     `${pkg.name}@${pkg.version} (${originText(pkg)}), ${pkg.files} files, sha512 ${pkg.sha512.slice(0, 12)}\u2026`
   );
   out += provenanceLines(report2);
+  out += previousLine(report2);
   out += rebuildLines(report2);
   out += policyLine(report2);
   out += filesLine(report2);
@@ -75227,6 +75613,10 @@ function parseInputs(getInput2, context4) {
   if (!["true", "false"].includes(rekorInput)) {
     throw new ToolError(`Input "rekor" must be true or false, got "${rekorInput}"`);
   }
+  const previousInput = getInput2("compare-previous").trim().toLowerCase() || "true";
+  if (!["true", "false"].includes(previousInput)) {
+    throw new ToolError(`Input "compare-previous" must be true or false, got "${previousInput}"`);
+  }
   const policyInput = getInput2("policy").trim().toLowerCase() || "true";
   if (!["true", "false"].includes(policyInput)) {
     throw new ToolError(`Input "policy" must be true or false, got "${policyInput}"`);
@@ -75330,6 +75720,7 @@ function parseInputs(getInput2, context4) {
     stageId: stageInput || void 0,
     tarballPath: tarballInput ? path13.join(context4.workspace, tarballInput) : void 0,
     rekor: rekorInput === "true",
+    comparePrevious: previousInput === "true",
     policy: policyInput === "true",
     rebuild: rebuildInput === "true",
     repository: repoInput || void 0,
@@ -75484,6 +75875,7 @@ async function runAction(io2) {
       stageId: inputs.stageId,
       tarballPath: inputs.tarballPath,
       rekor: inputs.rekor,
+      previous: inputs.comparePrevious,
       policy: inputs.policy,
       rebuild: inputs.rebuild,
       // The registry input has a default, so it is always set; a tarball check asks none.
