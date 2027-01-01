@@ -75144,6 +75144,20 @@ var package_default = {
   name: "releaseproof",
   version: "0.5.0",
   description: "Verify that an npm release matches its source before you approve it.",
+  keywords: [
+    "npm",
+    "provenance",
+    "supply-chain-security",
+    "reproducible-builds",
+    "staged-publishing",
+    "trusted-publishing",
+    "sigstore",
+    "slsa",
+    "attestation",
+    "verify",
+    "security",
+    "cli"
+  ],
   license: "MIT",
   author: "Ujjwal Verma",
   repository: {
