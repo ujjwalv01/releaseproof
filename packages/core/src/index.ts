@@ -1,3 +1,4 @@
+export * from "./check/interrupt.js";
 export * from "./check/run.js";
 export * from "./diff/compare.js";
 export * from "./diff/tarball.js";

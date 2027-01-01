@@ -25,6 +25,7 @@ import { parseExpectedRef, parseExpectedWorkflow } from "../rules/expectations.j
 import { normalizeGithubRepository } from "../rules/repository.js";
 import type { PreviousRelease } from "../rules/types.js";
 import { buildVerdict, type Verdict } from "../verdict/verdict.js";
+import { orAborted } from "./interrupt.js";
 
 export interface CheckOptions {
   /**
@@ -93,6 +94,11 @@ export interface CheckOptions {
   timeouts?: Partial<StageTimeouts> | undefined;
   memory?: string | undefined;
   log?: ((line: string) => void) | undefined;
+  /**
+   * Stops the check: the rebuild's container and volume are removed, then `runCheck` rejects
+   * with `AbortedError`. There is no report and no verdict then.
+   */
+  signal?: AbortSignal | undefined;
 }
 
 /** The core functions the check calls, injectable for tests. */
@@ -117,6 +123,26 @@ const defaultDeps: CheckDeps = {
   findRekorProvenance,
   rebuildPackage,
 };
+
+/**
+ * The same functions, but none is waited for after `signal` aborts. The rebuild is left as it
+ * is: it takes the signal itself, because it has a container and a volume to remove first.
+ */
+function stoppable(deps: CheckDeps, signal: AbortSignal | undefined): CheckDeps {
+  if (!signal) {
+    return deps;
+  }
+  return {
+    fetchPublished: (...args) => orAborted(deps.fetchPublished(...args), signal),
+    fetchStaged: (...args) => orAborted(deps.fetchStaged(...args), signal),
+    fetchLocal: (...args) => orAborted(deps.fetchLocal(...args), signal),
+    fetchPreviousRelease: (...args) => orAborted(deps.fetchPreviousRelease(...args), signal),
+    fetchRegistryKeys: (...args) => orAborted(deps.fetchRegistryKeys(...args), signal),
+    verifyProvenance: (...args) => orAborted(deps.verifyProvenance(...args), signal),
+    findRekorProvenance: (...args) => orAborted(deps.findRekorProvenance(...args), signal),
+    rebuildPackage: deps.rebuildPackage,
+  };
+}
 
 export interface RebuildReport {
   /** "skipped" when the caller asked for no rebuild; then there are no stages and no plan. */
@@ -415,15 +441,17 @@ function localProvenance(): ProvenanceResult {
 /**
  * The whole check: fetch, verify provenance, rebuild from the source, diff, decide.
  * Throws ToolError only for environment problems (registry unreachable, bad options,
- * Docker missing); everything about the package itself ends up in the verdict.
+ * Docker missing); everything about the package itself ends up in the verdict. Throws
+ * AbortedError when `options.signal` aborts.
  *
  * With `rebuild: false` the rebuild and the diff are left out and nothing touches Docker.
  * Nothing was compared then, so that run can never end as a match.
  */
 export async function runCheck(
   options: CheckOptions,
-  deps: CheckDeps = defaultDeps,
+  baseDeps: CheckDeps = defaultDeps,
 ): Promise<CheckReport> {
+  const deps = stoppable(baseDeps, options.signal);
   // An unreadable expectation would make provenanceRules compare the certified
   // repository against undefined and report a false provenance-repository-unexpected.
   if (
@@ -573,6 +601,7 @@ export async function runCheck(
         timeouts: options.timeouts,
         memory: options.memory,
         log,
+        signal: options.signal,
       },
     );
     rebuildDurationMs = Date.now() - rebuildStarted;

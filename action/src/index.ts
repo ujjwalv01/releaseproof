@@ -2,14 +2,20 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import * as core from "@actions/core";
 import * as github from "@actions/github";
-import { runCheck } from "@releaseproof/core";
+import { AbortedError, catchInterrupts, runCheck } from "@releaseproof/core";
 import pkg from "../../packages/cli/package.json" with { type: "json" };
-import { runAction, selectReusableIssue } from "./main.js";
+import { type ActionIo, runAction, selectReusableIssue } from "./main.js";
 
 const workspace = process.env.GITHUB_WORKSPACE ?? process.cwd();
 const { context } = github;
 
-await runAction({
+// A cancelled run gets a few seconds to stop: enough to remove the container and the volume,
+// which matters on a self-hosted runner.
+const interrupts = catchInterrupts(() => {
+  core.info("the run was cancelled, removing the build container and volume");
+});
+
+const io: ActionIo = {
   getInput: (name) => core.getInput(name, { trimWhitespace: name !== "image" }),
   context: {
     eventName: context.eventName,
@@ -57,5 +63,21 @@ await runAction({
     const { data } = await octokit.rest.issues.create({ ...context.repo, title, body, labels });
     return data.html_url;
   },
-  check: (options) => runCheck({ ...options, toolVersion: options.toolVersion ?? pkg.version }),
-});
+  check: (options) =>
+    runCheck({
+      ...options,
+      toolVersion: options.toolVersion ?? pkg.version,
+      signal: interrupts.signal,
+    }),
+};
+
+try {
+  await runAction(io);
+} catch (error) {
+  if (error instanceof AbortedError) {
+    process.exit(interrupts.exitCode());
+  }
+  throw error;
+} finally {
+  interrupts.release();
+}

@@ -1,4 +1,5 @@
 import {
+  AbortedError,
   buildVerificationSummary,
   type CheckReport,
   ExitCode,
@@ -121,7 +122,10 @@ function shouldFail(exitCode: ExitCode, failOn: ActionInputs["failOn"]): boolean
   }
 }
 
-/** The action's whole behaviour, independent of @actions/* so it can be tested directly. */
+/**
+ * The action's whole behaviour, independent of @actions/* so it can be tested directly. Rejects
+ * with AbortedError when the run was cancelled: no outputs, no summary and no issue then.
+ */
 export async function runAction(io: ActionIo): Promise<void> {
   let inputs: ActionInputs;
   try {
@@ -159,6 +163,10 @@ export async function runAction(io: ActionIo): Promise<void> {
       log: (line) => io.info(line),
     });
   } catch (error) {
+    if (error instanceof AbortedError && inputs.vsaPath) {
+      // As below: one from an earlier run must not pass for this run's.
+      io.removeFile(inputs.vsaPath);
+    }
     if (error instanceof ToolError) {
       // Environment problems (registry, Docker, bad options) still leave outputs, a summary
       // and an issue behind before the job fails closed with the reason.

@@ -13,7 +13,9 @@ with `fail-on`), and optionally an issue (reusing an existing open issue with th
 and labels by adding a comment instead of opening a duplicate). When the check itself cannot run (a tool error
 such as registry unreachable or Docker unavailable), the job fails closed whatever `fail-on`
 says; to keep a workflow going anyway, set `continue-on-error: true` on the step and read
-`steps.<id>.outputs.verdict`. The full JSON report is written to a file the
+`steps.<id>.outputs.verdict`. A cancelled run stops in the middle of the rebuild, removes the
+build container and its volume (they would stay on a self-hosted runner) and ends without a
+verdict, a summary or an issue. The full JSON report is written to a file the
 workflow can upload as an artifact. Outputs: `verdict`, `exit-code`, `summary`, `findings`,
 `highest-severity`, `report-path`, `issue-url`.
 

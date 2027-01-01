@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { ToolError } from "../errors.js";
+import { AbortedError, ToolError } from "../errors.js";
 import type { ContainerResult, ContainerSpec, DockerClient } from "./docker.js";
 import type { RepoInspection } from "./inspect.js";
 import type { BuildPlan } from "./plan.js";
@@ -47,6 +47,7 @@ class FakeDocker implements DockerClient {
   specs: ContainerSpec[] = [];
   volumes: string[] = [];
   removed: string[] = [];
+  removedContainers: string[] = [];
   pulled: string[] = [];
   constructor(private readonly responses: Partial<Record<StageName, Responder>>) {}
   async serverVersion() {
@@ -63,6 +64,9 @@ class FakeDocker implements DockerClient {
   }
   async removeVolume(name: string) {
     this.removed.push(name);
+  }
+  async removeContainer(name: string) {
+    this.removedContainers.push(name);
   }
   async run(spec: ContainerSpec): Promise<ContainerResult> {
     this.specs.push(spec);
@@ -294,6 +298,98 @@ describe("rebuildPackage", () => {
       throw new ToolError("Docker is not available");
     };
     await expect(rebuildPackage(source, target, { docker })).rejects.toThrow(ToolError);
+  });
+});
+
+describe("rebuildPackage with a signal", () => {
+  const aborting = (stage: StageName) => {
+    const controller = new AbortController();
+    const docker = happyPath({
+      // What the real client returns after its command was stopped.
+      [stage]: () => {
+        controller.abort();
+        return { exitCode: null };
+      },
+    });
+    const options = { docker, volumeId: "abc", signal: controller.signal, cleanupDelayMs: 0 };
+    return { docker, options };
+  };
+
+  it.each(["clone", "history", "install", "build", "export"] as const)(
+    "removes the container and the volume when it is aborted in the %s stage",
+    async (stage) => {
+      const { docker, options } = aborting(stage);
+      await expect(rebuildPackage(source, target, options)).rejects.toThrow(AbortedError);
+      expect(docker.stages().at(-1)).toBe(stage);
+      expect(new Set(docker.removedContainers)).toEqual(new Set([`releaseproof-abc-${stage}`]));
+      expect(new Set(docker.removed)).toEqual(new Set(["releaseproof-abc"]));
+    },
+  );
+
+  it("keeps the volume, but not the container, with keepVolume", async () => {
+    const { docker, options } = aborting("build");
+    const log = vi.fn();
+    await expect(
+      rebuildPackage(source, target, { ...options, log, keepVolume: true }),
+    ).rejects.toThrow(AbortedError);
+    // There is no report that could name it.
+    expect(log).toHaveBeenCalledWith("volume releaseproof-abc kept");
+    expect(docker.removedContainers).toContain("releaseproof-abc-build");
+    expect(docker.removed).toEqual([]);
+  });
+
+  it("starts nothing when it is aborted before the rebuild", async () => {
+    const docker = happyPath();
+    await expect(
+      rebuildPackage(source, target, { docker, signal: AbortSignal.abort() }),
+    ).rejects.toThrow(AbortedError);
+    expect(docker.volumes).toEqual([]);
+    expect(docker.specs).toEqual([]);
+  });
+
+  it.each(["createVolume", "pull", "imageDigest"] as const)(
+    "removes the volume when it is aborted during %s",
+    async (method) => {
+      const controller = new AbortController();
+      const docker = happyPath();
+      vi.spyOn(docker, method).mockImplementation(async () => {
+        controller.abort();
+        // The real pull rejects because its command was stopped; that is not a Docker problem.
+        if (method === "pull") throw new ToolError("docker pull --quiet failed: canceled");
+        return undefined as never;
+      });
+      const options = { docker, volumeId: "abc", signal: controller.signal, cleanupDelayMs: 0 };
+      await expect(rebuildPackage(source, target, options)).rejects.toThrow(AbortedError);
+      expect(docker.removed).toContain("releaseproof-abc");
+    },
+  );
+
+  it("tries again while Docker still has the volume in use", async () => {
+    const { docker, options } = aborting("build");
+    let calls = 0;
+    docker.removeVolume = async (name) => {
+      calls += 1;
+      if (calls <= 2) throw new ToolError("docker volume rm failed: volume is in use");
+      docker.removed.push(name);
+    };
+    const log = vi.fn();
+    await expect(rebuildPackage(source, target, { ...options, log })).rejects.toThrow(AbortedError);
+    // Two failures, then two clean passes: the container could have come back after the first.
+    expect(docker.removed).toEqual(["releaseproof-abc", "releaseproof-abc"]);
+    expect(docker.removedContainers).toHaveLength(4);
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining("could not clean up"));
+  });
+
+  it("says so when it cannot clean up, and still stops", async () => {
+    const { docker, options } = aborting("build");
+    docker.removeContainer = async () => {
+      throw new ToolError("docker rm --force failed: daemon gone");
+    };
+    const log = vi.fn();
+    await expect(rebuildPackage(source, target, { ...options, log })).rejects.toThrow(AbortedError);
+    expect(log).toHaveBeenCalledWith(
+      "could not clean up releaseproof-abc: docker rm --force failed: daemon gone",
+    );
   });
 });
 

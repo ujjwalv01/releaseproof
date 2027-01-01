@@ -2,6 +2,7 @@ import { accessSync, constants, mkdirSync, rmSync, statSync, writeFileSync } fro
 import path from "node:path";
 import { styleText } from "node:util";
 import {
+  AbortedError,
   buildVerificationSummary,
   type CheckOptions,
   type CheckReport,
@@ -63,6 +64,8 @@ export interface CheckCommandDeps {
   runCheck: (options: CheckOptions) => Promise<CheckReport>;
   /** The time written into a verification summary. Injectable for tests. */
   now?: (() => Date) | undefined;
+  /** Aborted when the user interrupts the check. */
+  signal?: AbortSignal | undefined;
 }
 
 function colorVerdictLine(text: string, status: CheckReport["verdict"]["status"]): string {
@@ -213,6 +216,7 @@ function writeOutputFile(filePath: string, jsonText: string, file: OutputFile = 
  * `releaseproof check <name>@<version>` (or `--stage <id>`, or `--tarball <file>`). Progress
  * goes to stderr, the report to stdout,
  * and the exit code is the verdict's: 0 match, 1 differs, 2 could not verify / tool error.
+ * Rejects with AbortedError, and writes nothing, when `deps.signal` aborts.
  */
 export async function runCheckCommand(
   spec: string | undefined,
@@ -258,6 +262,7 @@ export async function runCheckCommand(
       keepVolume: options.keepVolume,
       rebuild: options.rebuild,
       log: options.quiet ? undefined : (line) => io.stderr(`… ${line}\n`),
+      signal: deps.signal,
     });
     const jsonReport =
       format === "json" || reportPath !== undefined
@@ -289,12 +294,12 @@ export async function runCheckCommand(
     io.stdout(textReport);
     return report.verdict.exitCode;
   } catch (error) {
+    if (vsaPath !== undefined && (error instanceof ToolError || error instanceof AbortedError)) {
+      // No report means no summary. A file left at this path by an earlier run must not be
+      // taken for this run's, least of all by a step that signs whatever is there.
+      rmSync(vsaPath, { force: true });
+    }
     if (error instanceof ToolError) {
-      if (vsaPath !== undefined) {
-        // No report means no summary. A file left at this path by an earlier run must not be
-        // taken for this run's, least of all by a step that signs whatever is there.
-        rmSync(vsaPath, { force: true });
-      }
       io.stderr(`error: ${error.message}\n`);
       if (options.json || options.format === "json") {
         // A script piping stdout to jq still gets one JSON object; the `error` key

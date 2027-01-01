@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FIXTURE_REPOSITORY, verifiedProvenance } from "../../test/context.js";
 import { packFixture, rawTar } from "../../test/tarballs.js";
 import { readTarball } from "../diff/tarball.js";
-import { ToolError } from "../errors.js";
+import { AbortedError, ToolError } from "../errors.js";
 import { computeDigests } from "../fetch/digests.js";
 import type { ReleaseArtifact } from "../fetch/types.js";
 import type { ProvenanceResult } from "../provenance/types.js";
@@ -1636,5 +1636,51 @@ describe("runCheck with a policy file in the source commit (#244)", () => {
       id: "install-script-added",
       severity: "critical",
     });
+  });
+});
+
+describe("runCheck with a signal (#110)", () => {
+  const spec = "@releaseproof/fixture@1.0.0";
+
+  it.each(["fetchPublished", "fetchRegistryKeys", "verifyProvenance", "fetchPreviousRelease"])(
+    "does not wait for %s once the signal aborts, and never reaches the rebuild",
+    async (name) => {
+      const controller = new AbortController();
+      const deps = depsFor({ release: "clean" });
+      const stuck = vi.fn(() => {
+        controller.abort();
+        return new Promise<never>(() => {});
+      });
+      await expect(
+        runCheck({ spec, signal: controller.signal }, { ...deps, [name]: stuck }),
+      ).rejects.toThrow(AbortedError);
+      expect(stuck).toHaveBeenCalledOnce();
+      expect(deps.calls.rebuild).toEqual([]);
+    },
+  );
+
+  it("gives the signal to the rebuild and waits for its cleanup", async () => {
+    const controller = new AbortController();
+    const deps = depsFor({ release: "clean" });
+    let cleaned = false;
+    const rebuildPackage = vi.fn(
+      async (...[, , options]: Parameters<CheckDeps["rebuildPackage"]>) => {
+        expect(options?.signal).toBe(controller.signal);
+        controller.abort();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        cleaned = true;
+        throw new AbortedError();
+      },
+    );
+    await expect(
+      runCheck({ spec, signal: controller.signal }, { ...deps, rebuildPackage }),
+    ).rejects.toThrow(AbortedError);
+    expect(cleaned).toBe(true);
+  });
+
+  it("gives the same report with a signal that never aborts", async () => {
+    const deps = depsFor({ release: "clean" });
+    const report = await runCheck({ spec, signal: new AbortController().signal }, deps);
+    expect(report.verdict.status).toBe("matches-source");
   });
 });

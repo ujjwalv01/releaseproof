@@ -561,8 +561,10 @@ the release workflow before you pass a name. In the GitHub Action the inputs are
 ## How do I clean up the images and volumes releaseproof created?
 
 releaseproof normally removes its rebuild volume when the run finishes, including after a
-failed stage. `--keep-volume` deliberately keeps it for debugging, and an interrupted run
-or failed cleanup can leave it behind. Volumes are named `releaseproof-<hex>` and contain
+failed stage. Ctrl+C and a cancelled workflow run remove the running container and the volume
+too, then end with exit code `130` (or `143` for SIGTERM) and no verdict; that takes a second or
+two, and pressing Ctrl+C again skips it. `--keep-volume` deliberately keeps the volume for
+debugging, and a killed process or a failed cleanup can leave it behind. Volumes are named `releaseproof-<hex>` and contain
 the checkout, dependencies and build output. List candidates first:
 
 ```sh

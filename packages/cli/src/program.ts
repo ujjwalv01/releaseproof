@@ -1,4 +1,4 @@
-import { ExitCode } from "@releaseproof/core";
+import { AbortedError, catchInterrupts, ExitCode, runCheck } from "@releaseproof/core";
 import { Command } from "commander";
 import pkg from "../package.json" with { type: "json" };
 import { type CheckCommandOptions, runCheckCommand } from "./commands/check.js";
@@ -118,14 +118,35 @@ Examples:
 Exit codes:
   ${ExitCode.Match}  MATCHES SOURCE: rebuilt from the source and identical, nothing high or critical
   ${ExitCode.Differs}  DIFFERS FROM SOURCE: look at the findings before you approve
-  ${ExitCode.ToolError}  COULD NOT VERIFY, or a tool error; never read this as "safe"`,
+  ${ExitCode.ToolError}  COULD NOT VERIFY, or a tool error; never read this as "safe"
+
+An interrupted check prints no verdict. It removes its container and volume, then exits with
+130 (Ctrl+C) or 143 (SIGTERM).`,
     )
     .action(async (spec: string | undefined, options: CheckCommandOptions) => {
-      process.exitCode = await runCheckCommand(spec, options, {
-        stdout: (text) => process.stdout.write(text),
-        stderr: (text) => process.stderr.write(text),
-        color: Boolean(process.stdout.isTTY) && process.env.NO_COLOR === undefined,
+      const interrupts = catchInterrupts(() => {
+        process.stderr.write("\ninterrupted, cleaning up; press Ctrl+C again to exit right away\n");
       });
+      try {
+        process.exitCode = await runCheckCommand(
+          spec,
+          options,
+          {
+            stdout: (text) => process.stdout.write(text),
+            stderr: (text) => process.stderr.write(text),
+            color: Boolean(process.stdout.isTTY) && process.env.NO_COLOR === undefined,
+          },
+          { runCheck, signal: interrupts.signal },
+        );
+      } catch (error) {
+        if (error instanceof AbortedError) {
+          // An abandoned download would keep the process alive until it times out.
+          process.exit(interrupts.exitCode());
+        }
+        throw error;
+      } finally {
+        interrupts.release();
+      }
     });
 
   return program;

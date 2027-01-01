@@ -60450,6 +60450,74 @@ function getOctokit(token, options, ...additionalPlugins) {
   return new GitHubWithPlugins(getOctokitOptions(token, options));
 }
 
+// ../packages/core/src/errors.ts
+var ToolError = class extends Error {
+  name = "ToolError";
+};
+var AbortedError = class extends Error {
+  name = "AbortedError";
+  constructor() {
+    super("the check was interrupted");
+  }
+};
+function errorMessage(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+
+// ../packages/core/src/check/interrupt.ts
+var INTERRUPT_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 };
+var SAME_INTERRUPT_MS = 1e3;
+function catchInterrupts(onInterrupt = () => {
+}, target = process, now = Date.now) {
+  const controller = new AbortController();
+  let first;
+  const handlers = Object.keys(INTERRUPT_EXIT_CODES).map((name) => {
+    const code = INTERRUPT_EXIT_CODES[name];
+    const handler2 = () => {
+      if (!first) {
+        first = { name, code, at: now() };
+        onInterrupt(name);
+        controller.abort(new AbortedError());
+      } else if (now() - first.at >= SAME_INTERRUPT_MS && // GitHub's runner sends SIGTERM 7.5 s after its SIGINT, and the cleanup may still run:
+      // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation
+      !(name === "SIGTERM" && first.name === "SIGINT")) {
+        target.exit(code);
+      }
+    };
+    target.on(name, handler2);
+    return { name, handler: handler2 };
+  });
+  return {
+    signal: controller.signal,
+    exitCode: () => first?.code,
+    release: () => {
+      for (const { name, handler: handler2 } of handlers) {
+        target.removeListener(name, handler2);
+      }
+    }
+  };
+}
+async function orAborted(work, signal) {
+  if (!signal) {
+    return work;
+  }
+  let onAbort = () => {
+  };
+  const aborted2 = new Promise((_2, reject) => {
+    onAbort = () => reject(new AbortedError());
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
+  try {
+    return await Promise.race([aborted2, work]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
 // ../packages/core/src/check/run.ts
 import path12 from "path";
 
@@ -62055,14 +62123,6 @@ var nh = (e3 = i) => {
 var rh = process.platform === `win32` ? `win32` : `posix`;
 var ih = nh();
 
-// ../packages/core/src/errors.ts
-var ToolError = class extends Error {
-  name = "ToolError";
-};
-function errorMessage(error2) {
-  return error2 instanceof Error ? error2.message : String(error2);
-}
-
 // ../packages/core/src/diff/tarball.ts
 var DEFAULT_TARBALL_LIMITS = {
   maxEntries: 2e4,
@@ -62308,7 +62368,7 @@ async function fetchWithRetry(url, init, options) {
   const method = (init.method ?? "GET").toUpperCase();
   const maxAttempts = method === "GET" ? MAX_ATTEMPTS : 1;
   const doFetch = options.fetch ?? fetch;
-  const sleep = options.sleep ?? defaultSleep;
+  const sleep2 = options.sleep ?? defaultSleep;
   let lastError;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
@@ -62323,7 +62383,7 @@ async function fetchWithRetry(url, init, options) {
       const secs = Math.max(1, Math.ceil(delayMs / 1e3));
       options.onProgress?.(`\u2026 ${options.label} returned ${response.status}, retrying in ${secs} s`);
       await response.body?.cancel().catch(() => void 0);
-      await sleep(delayMs);
+      await sleep2(delayMs);
     } catch (error2) {
       lastError = error2;
       if (attempt === maxAttempts || !isTransientNetworkError(error2)) {
@@ -62332,7 +62392,7 @@ async function fetchWithRetry(url, init, options) {
       const delayMs = RETRY_DELAYS_MS[attempt - 1] ?? 3e3;
       const secs = Math.max(1, Math.ceil(delayMs / 1e3));
       options.onProgress?.(`\u2026 ${options.label} request failed, retrying in ${secs} s`);
-      await sleep(delayMs);
+      await sleep2(delayMs);
     }
   }
   throw new ToolError(`Request to ${url} failed: ${errorMessage(lastError)}`, { cause: lastError });
@@ -64318,6 +64378,7 @@ async function findRekorProvenance(subject, options) {
 
 // ../packages/core/src/rebuild/run.ts
 import { createHash as createHash5, randomBytes } from "crypto";
+import { setTimeout as sleep } from "timers/promises";
 
 function isPlainObject3(value) {
   if (typeof value !== "object" || value === null) {
@@ -71976,11 +72037,12 @@ function dockerRunArgs(spec) {
 var WITHOUT_DOCKER = 'Without Docker, --no-rebuild (rebuild: "false" in the Action) still verifies provenance and runs the rules that need no rebuild.';
 function createDockerClient(options = {}) {
   const binary = options.binary ?? "docker";
-  async function docker(args, timeoutMs = 12e4) {
+  async function docker(args, timeoutMs = 12e4, signal) {
     const result = await execa(binary, args, {
       reject: false,
       timeout: timeoutMs,
-      stdin: "ignore"
+      stdin: "ignore",
+      ...signal ? { cancelSignal: signal } : {}
     });
     if (result.failed) {
       const detail = result.stderr?.trim() || result.shortMessage || errorMessage(result.cause);
@@ -72006,9 +72068,9 @@ function createDockerClient(options = {}) {
 ${WITHOUT_DOCKER}`, { cause: error2 });
       }
     },
-    async pull(image) {
+    async pull(image, signal) {
       try {
-        await docker(["pull", "--quiet", image], 15 * 6e4);
+        await docker(["pull", "--quiet", image], 15 * 6e4, signal);
       } catch (error2) {
         const detail = errorMessage(error2);
         const escapedImage = image.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -72045,14 +72107,26 @@ ${WITHOUT_DOCKER}`, { cause: error2 });
     async removeVolume(name) {
       await docker(["volume", "rm", "--force", name]);
     },
-    async run(spec) {
+    async removeContainer(name) {
+      try {
+        await docker(["rm", "--force", name], 6e4);
+      } catch (error2) {
+        if (!/no such container/i.test(errorMessage(error2))) {
+          throw error2;
+        }
+      }
+    },
+    async run(spec, signal) {
       const started = Date.now();
       const result = await execa(binary, dockerRunArgs(spec), {
         reject: false,
         timeout: spec.timeoutMs,
         stdin: "ignore",
         encoding: "buffer",
-        maxBuffer: 256 * 1024 * 1024
+        maxBuffer: 256 * 1024 * 1024,
+        // `docker run` passes a SIGTERM on to the container instead of stopping.
+        killSignal: "SIGKILL",
+        ...signal ? { cancelSignal: signal } : {}
       });
       if (result.timedOut) {
         await execa(binary, ["rm", "--force", spec.name], {
@@ -73206,6 +73280,8 @@ var DEFAULT_TIMEOUTS = {
   buildMs: 30 * 6e4
 };
 var OUTPUT_TAIL = 6e3;
+var CLEANUP_ATTEMPTS = 5;
+var CLEANUP_DELAY_MS = 400;
 var UNPRIVILEGED = "1000:1000";
 function readToolVersion(stdout) {
   return new RegExp(`^${TOOL_VERSION_MARKER} (\\S+)$`, "m").exec(stdout.toString("utf8"))?.[1];
@@ -73234,6 +73310,7 @@ async function rebuildPackage(source, target, options = {}) {
   const pidsLimit = options.pidsLimit ?? 4096;
   const log = options.log ?? (() => {
   });
+  const { signal } = options;
   const volume = `releaseproof-${options.volumeId ?? randomBytes(6).toString("hex")}`;
   const baseImage = `node:${DEFAULT_NODE_MAJOR}-bookworm`;
   const result = { status: "failed", source, stages: [], volume };
@@ -73242,17 +73319,36 @@ async function rebuildPackage(source, target, options = {}) {
     result.failure = failure;
     return result;
   };
+  let container;
+  const stopIfAborted = () => {
+    if (signal?.aborted) {
+      throw new AbortedError();
+    }
+  };
+  async function pullImage(image) {
+    try {
+      await docker.pull(image, signal);
+    } finally {
+      stopIfAborted();
+    }
+  }
   async function runStage(stage, spec, includeStdoutInLog) {
     log(`${stage}: ${spec.image} (network ${spec.network})`);
-    const outcome = await docker.run({
-      ...spec,
-      name: `${volume}-${stage}`,
-      volume,
-      memory,
-      pidsLimit,
-      workdir: "/work",
-      user: spec.user ?? UNPRIVILEGED
-    });
+    container = `${volume}-${stage}`;
+    const outcome = await docker.run(
+      {
+        ...spec,
+        name: container,
+        volume,
+        memory,
+        pidsLimit,
+        workdir: "/work",
+        user: spec.user ?? UNPRIVILEGED
+      },
+      signal
+    );
+    stopIfAborted();
+    container = void 0;
     result.stages.push({
       stage,
       image: spec.image,
@@ -73268,11 +73364,40 @@ async function rebuildPackage(source, target, options = {}) {
     const why = outcome.timedOut ? `timed out after ${formatTimeout(timeoutMs)}` : `exited with code ${outcome.exitCode ?? "unknown"}`;
     return `${stage} stage ${why}`;
   }
+  async function removeLeftovers() {
+    let clean = 0;
+    let problem;
+    for (let attempt = 0; attempt < CLEANUP_ATTEMPTS && clean < 2; attempt += 1) {
+      if (attempt > 0) {
+        await sleep(options.cleanupDelayMs ?? CLEANUP_DELAY_MS);
+      }
+      try {
+        if (container) {
+          await docker.removeContainer(container);
+        }
+        if (!options.keepVolume) {
+          await docker.removeVolume(volume);
+        }
+        clean += 1;
+      } catch (error2) {
+        clean = 0;
+        problem = error2;
+      }
+    }
+    if (clean === 0) {
+      log(`could not clean up ${volume}: ${errorMessage(problem)}`);
+    } else if (options.keepVolume) {
+      log(`volume ${volume} kept`);
+    }
+  }
+  stopIfAborted();
   const serverVersion = await docker.serverVersion();
+  stopIfAborted();
   log(`docker engine ${serverVersion}`);
-  await docker.createVolume(volume);
   try {
-    await docker.pull(baseImage);
+    await docker.createVolume(volume);
+    stopIfAborted();
+    await pullImage(baseImage);
     const initTimeoutMs = 6e4;
     const init = await runStage(
       "init",
@@ -73372,9 +73497,10 @@ async function rebuildPackage(source, target, options = {}) {
       log(`warning: ${warning2}`);
     }
     if (plan.image !== baseImage) {
-      await docker.pull(plan.image);
+      await pullImage(plan.image);
     }
     result.imageDigest = await docker.imageDigest(plan.image);
+    stopIfAborted();
     let toolVersion;
     if (plan.install) {
       const install = await runStage(
@@ -73445,12 +73571,14 @@ async function rebuildPackage(source, target, options = {}) {
     result.status = "ok";
     return result;
   } catch (error2) {
-    if (error2 instanceof ToolError) {
+    if (error2 instanceof ToolError || error2 instanceof AbortedError) {
       throw error2;
     }
     return fail2(`unexpected error: ${errorMessage(error2)}`);
   } finally {
-    if (!options.keepVolume) {
+    if (signal?.aborted) {
+      await removeLeftovers();
+    } else if (!options.keepVolume) {
       await docker.removeVolume(volume).catch(() => void 0);
     }
   }
@@ -74931,6 +75059,21 @@ var defaultDeps = {
   findRekorProvenance,
   rebuildPackage
 };
+function stoppable(deps, signal) {
+  if (!signal) {
+    return deps;
+  }
+  return {
+    fetchPublished: (...args) => orAborted(deps.fetchPublished(...args), signal),
+    fetchStaged: (...args) => orAborted(deps.fetchStaged(...args), signal),
+    fetchLocal: (...args) => orAborted(deps.fetchLocal(...args), signal),
+    fetchPreviousRelease: (...args) => orAborted(deps.fetchPreviousRelease(...args), signal),
+    fetchRegistryKeys: (...args) => orAborted(deps.fetchRegistryKeys(...args), signal),
+    verifyProvenance: (...args) => orAborted(deps.verifyProvenance(...args), signal),
+    findRekorProvenance: (...args) => orAborted(deps.findRekorProvenance(...args), signal),
+    rebuildPackage: deps.rebuildPackage
+  };
+}
 var POLICY_SETTINGS = ["repository", "build.command", "build.node", "acknowledge"];
 function inSettingsOrder(settings) {
   return POLICY_SETTINGS.filter((setting) => settings.includes(setting));
@@ -75080,7 +75223,8 @@ function localProvenance() {
     publishAttestation: { status: "missing" }
   };
 }
-async function runCheck(options, deps = defaultDeps) {
+async function runCheck(options, baseDeps = defaultDeps) {
+  const deps = stoppable(baseDeps, options.signal);
   if (options.repository !== void 0 && normalizeGithubRepository(options.repository) === void 0) {
     throw new ToolError(
       `--repo must be a GitHub repository such as https://github.com/owner/repo or owner/repo, got "${options.repository}"`
@@ -75220,7 +75364,8 @@ async function runCheck(options, deps = defaultDeps) {
         keepVolume: options.keepVolume,
         timeouts: options.timeouts,
         memory: options.memory,
-        log
+        log,
+        signal: options.signal
       }
     );
     rebuildDurationMs = Date.now() - rebuildStarted;
@@ -76065,35 +76210,35 @@ function selectReusableIssue(issues, title) {
   );
   return match ? { number: match.number, url: match.html_url } : void 0;
 }
-async function reportIssue(io2, args) {
+async function reportIssue(io3, args) {
   let existing;
   try {
-    existing = await io2.findOpenIssue({
+    existing = await io3.findOpenIssue({
       token: args.token,
       title: args.title,
       labels: args.labels
     });
   } catch (error2) {
-    io2.warning(
+    io3.warning(
       `could not check for an existing issue: ${error2 instanceof Error ? error2.message : String(error2)}`
     );
   }
   try {
     if (existing) {
-      await io2.commentOnIssue({
+      await io3.commentOnIssue({
         token: args.token,
         issueNumber: existing.number,
         body: args.body
       });
-      io2.setOutput("issue-url", existing.url);
-      io2.info(`commented on ${existing.url}`);
+      io3.setOutput("issue-url", existing.url);
+      io3.info(`commented on ${existing.url}`);
     } else {
-      const url = await io2.createIssue(args);
-      io2.setOutput("issue-url", url);
-      io2.info(`opened ${url}`);
+      const url = await io3.createIssue(args);
+      io3.setOutput("issue-url", url);
+      io3.info(`opened ${url}`);
     }
   } catch (error2) {
-    io2.warning(
+    io3.warning(
       `could not open an issue (does the job have "issues: write"?): ${error2 instanceof Error ? error2.message : String(error2)}`
     );
   }
@@ -76108,20 +76253,20 @@ function shouldFail(exitCode, failOn) {
       return exitCode !== ExitCode2.Match;
   }
 }
-async function runAction(io2) {
+async function runAction(io3) {
   let inputs;
   try {
-    inputs = parseInputs(io2.getInput, io2.context);
+    inputs = parseInputs(io3.getInput, io3.context);
   } catch (error2) {
     if (error2 instanceof ToolError) {
-      io2.setFailed(error2.message);
+      io3.setFailed(error2.message);
       return;
     }
     throw error2;
   }
   let report2;
   try {
-    report2 = await io2.check({
+    report2 = await io3.check({
       spec: inputs.spec,
       stageId: inputs.stageId,
       tarballPath: inputs.tarballPath,
@@ -76141,64 +76286,67 @@ async function runAction(io2) {
       sourcePackage: inputs.sourcePackage,
       packDir: inputs.packDir,
       memory: inputs.memory,
-      log: (line) => io2.info(line)
+      log: (line) => io3.info(line)
     });
   } catch (error2) {
+    if (error2 instanceof AbortedError && inputs.vsaPath) {
+      io3.removeFile(inputs.vsaPath);
+    }
     if (error2 instanceof ToolError) {
-      io2.setOutput("verdict", "could-not-verify");
-      io2.setOutput("exit-code", String(ExitCode2.ToolError));
-      io2.setOutput("summary", error2.message);
-      const markdown2 = renderToolErrorMarkdown(error2.message, { runUrl: io2.context.runUrl });
-      await io2.writeSummary(markdown2);
+      io3.setOutput("verdict", "could-not-verify");
+      io3.setOutput("exit-code", String(ExitCode2.ToolError));
+      io3.setOutput("summary", error2.message);
+      const markdown2 = renderToolErrorMarkdown(error2.message, { runUrl: io3.context.runUrl });
+      await io3.writeSummary(markdown2);
       if (inputs.badgePath) {
-        io2.writeFile(inputs.badgePath, `${JSON.stringify(renderToolErrorBadge(), null, 2)}
+        io3.writeFile(inputs.badgePath, `${JSON.stringify(renderToolErrorBadge(), null, 2)}
 `);
       }
       if (inputs.vsaPath) {
-        io2.removeFile(inputs.vsaPath);
+        io3.removeFile(inputs.vsaPath);
       }
       if (inputs.createIssue) {
-        await reportIssue(io2, {
+        await reportIssue(io3, {
           token: inputs.token,
           title: "releaseproof: could not verify",
           body: markdown2,
           labels: inputs.issueLabels
         });
       }
-      io2.setFailed(`could not verify: ${error2.message}`);
+      io3.setFailed(`could not verify: ${error2.message}`);
       return;
     }
     throw error2;
   }
   const text2 = formatReport(report2);
-  io2.writeFile(inputs.reportPath, `${JSON.stringify(report2, null, 2)}
+  io3.writeFile(inputs.reportPath, `${JSON.stringify(report2, null, 2)}
 `);
   if (inputs.badgePath) {
-    io2.writeFile(inputs.badgePath, `${JSON.stringify(renderBadge(report2), null, 2)}
+    io3.writeFile(inputs.badgePath, `${JSON.stringify(renderBadge(report2), null, 2)}
 `);
   }
-  io2.setOutput("verdict", report2.verdict.status);
-  io2.setOutput("exit-code", String(report2.verdict.exitCode));
-  io2.setOutput("summary", report2.verdict.summary);
-  io2.setOutput("findings", String(report2.verdict.findings.length));
-  io2.setOutput("highest-severity", sortFindings(report2.verdict.findings)[0]?.severity ?? "none");
-  io2.setOutput("report-path", inputs.reportPath);
-  const summary2 = buildVerificationSummary(report2, { timeVerified: io2.now?.() ?? /* @__PURE__ */ new Date() });
+  io3.setOutput("verdict", report2.verdict.status);
+  io3.setOutput("exit-code", String(report2.verdict.exitCode));
+  io3.setOutput("summary", report2.verdict.summary);
+  io3.setOutput("findings", String(report2.verdict.findings.length));
+  io3.setOutput("highest-severity", sortFindings(report2.verdict.findings)[0]?.severity ?? "none");
+  io3.setOutput("report-path", inputs.reportPath);
+  const summary2 = buildVerificationSummary(report2, { timeVerified: io3.now?.() ?? /* @__PURE__ */ new Date() });
   if (inputs.vsaPath) {
-    io2.writeFile(inputs.vsaPath, formatVerificationSummary(summary2));
-    io2.setOutput("vsa-path", inputs.vsaPath);
+    io3.writeFile(inputs.vsaPath, formatVerificationSummary(summary2));
+    io3.setOutput("vsa-path", inputs.vsaPath);
   }
-  io2.setOutput("vsa-subject-name", summary2.subject[0]?.name ?? "");
-  io2.setOutput("vsa-subject-digest", `sha256:${summary2.subject[0]?.digest.sha256 ?? ""}`);
-  io2.setOutput("vsa-predicate", JSON.stringify(summary2.predicate));
-  io2.info(text2);
+  io3.setOutput("vsa-subject-name", summary2.subject[0]?.name ?? "");
+  io3.setOutput("vsa-subject-digest", `sha256:${summary2.subject[0]?.digest.sha256 ?? ""}`);
+  io3.setOutput("vsa-predicate", JSON.stringify(summary2.predicate));
+  io3.info(text2);
   const markdown = renderMarkdown(report2, text2, {
-    runUrl: io2.context.runUrl,
+    runUrl: io3.context.runUrl,
     reportPath: inputs.reportPath
   });
-  await io2.writeSummary(markdown);
+  await io3.writeSummary(markdown);
   if (inputs.createIssue && report2.verdict.status !== "matches-source") {
-    await reportIssue(io2, {
+    await reportIssue(io3, {
       token: inputs.token,
       title: issueTitle(report2),
       body: markdown,
@@ -76206,14 +76354,17 @@ async function runAction(io2) {
     });
   }
   if (shouldFail(report2.verdict.exitCode, inputs.failOn)) {
-    io2.setFailed(report2.verdict.summary);
+    io3.setFailed(report2.verdict.summary);
   }
 }
 
 // src/index.ts
 var workspace = process.env.GITHUB_WORKSPACE ?? process.cwd();
 var { context: context3 } = github_exports;
-await runAction({
+var interrupts = catchInterrupts(() => {
+  info("the run was cancelled, removing the build container and volume");
+});
+var io2 = {
   getInput: (name) => getInput(name, { trimWhitespace: name !== "image" }),
   context: {
     eventName: context3.eventName,
@@ -76261,8 +76412,22 @@ await runAction({
     const { data } = await octokit.rest.issues.create({ ...context3.repo, title, body, labels });
     return data.html_url;
   },
-  check: (options) => runCheck({ ...options, toolVersion: options.toolVersion ?? package_default.version })
-});
+  check: (options) => runCheck({
+    ...options,
+    toolVersion: options.toolVersion ?? package_default.version,
+    signal: interrupts.signal
+  })
+};
+try {
+  await runAction(io2);
+} catch (error2) {
+  if (error2 instanceof AbortedError) {
+    process.exit(interrupts.exitCode());
+  }
+  throw error2;
+} finally {
+  interrupts.release();
+}
 /*! Bundled license information:
 
 undici/lib/web/fetch/body.js:

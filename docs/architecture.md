@@ -54,7 +54,7 @@ GitHub Action are in [design-rebuild.md](design-rebuild.md) and
 Three files sit at the top of `packages/core/src/`.
 [`index.ts`](../packages/core/src/index.ts) re-exports everything the package exposes.
 [`errors.ts`](../packages/core/src/errors.ts) defines `ToolError`, which marks a failure of the
-tool or its environment rather than a verdict about the package.
+tool or its environment rather than a verdict about the package, and `AbortedError`.
 [`exit-code.ts`](../packages/core/src/exit-code.ts) defines `ExitCode` (`0`, `1`, `2`).
 `packages/core` is private, and its [`package.json`](../packages/core/package.json) points
 `exports` at `src/index.ts`, so there is no build step for core.
@@ -156,7 +156,10 @@ code.
 
 `run.ts` orchestrates the whole check. It holds `runCheck` and `chooseSource`, the options type
 `CheckOptions`, the report type `CheckReport`, and `CheckDeps`, which lets tests replace the
-network and Docker calls.
+network and Docker calls. [`interrupt.ts`](../packages/core/src/check/interrupt.ts) holds
+`catchInterrupts`, which turns Ctrl+C and SIGTERM into an `AbortSignal` for the CLI and the
+Action. An aborted check throws `AbortedError` once the rebuild has removed its container and
+volume.
 
 ### `report/`
 

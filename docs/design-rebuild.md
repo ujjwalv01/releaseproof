@@ -85,6 +85,11 @@ The default timeouts for the three main stages are defined by `DEFAULT_TIMEOUTS`
 
 These limits apply separately to each stage, not to the rebuild as a whole.
 
+An interrupted check (Ctrl+C, SIGTERM) stops in the middle of a stage. `docker run` only waits
+for the container, so stopping that command is not enough: the container is removed by name,
+then the volume. Docker can still be creating the container at that moment, which would bring
+the volume back, so the removal is done twice. The check then ends without a verdict.
+
 Each stage records its command, exit code, duration and (truncated) output. Any failure or
 timeout makes the rebuild `failed` with the stage name and log tail; the verdict is then
 "could not verify", never "matches".

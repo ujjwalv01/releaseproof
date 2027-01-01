@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type CheckReport, ToolError } from "@releaseproof/core";
+import { AbortedError, type CheckReport, ToolError } from "@releaseproof/core";
 import { describe, expect, it, vi } from "vitest";
 import { type ActionIo, runAction, selectReusableIssue } from "./main.js";
 
@@ -690,5 +690,23 @@ describe("runAction: the verification summary (#250)", () => {
     });
     await runAction(plain.actionIo);
     expect(plain.io.removed).toEqual([]);
+  });
+});
+
+describe("runAction when the run is cancelled (#110)", () => {
+  it("leaves no output, no summary and no issue, and removes an earlier summary", async () => {
+    const { io, actionIo } = fakeIo(
+      { "vsa-path": "x.vsa.json", "create-issue": "true", token: "t" },
+      async () => {
+        throw new AbortedError();
+      },
+    );
+    io.files["x.vsa.json"] = "from an earlier run";
+    await expect(runAction(actionIo)).rejects.toThrow(AbortedError);
+    expect(io.outputs).toEqual({});
+    expect(io.summaries).toEqual([]);
+    expect(io.issues).toEqual([]);
+    expect(io.failures).toEqual([]);
+    expect(io.files["x.vsa.json"]).toBeUndefined();
   });
 });

@@ -32,11 +32,18 @@ export interface ContainerResult {
 /** What the rebuild needs from Docker. Injectable so the orchestration is testable. */
 export interface DockerClient {
   serverVersion(): Promise<string>;
-  pull(image: string): Promise<void>;
+  /** Rejects when `signal` aborts. */
+  pull(image: string, signal?: AbortSignal): Promise<void>;
   imageDigest(image: string): Promise<string | undefined>;
   createVolume(name: string): Promise<void>;
   removeVolume(name: string): Promise<void>;
-  run(spec: ContainerSpec): Promise<ContainerResult>;
+  /**
+   * Returns early when `signal` aborts. The container can still be running then; remove it
+   * with `removeContainer`.
+   */
+  run(spec: ContainerSpec, signal?: AbortSignal): Promise<ContainerResult>;
+  /** Stops and removes a container by name. One that does not exist is not an error. */
+  removeContainer(name: string): Promise<void>;
 }
 
 /** Docker's minimum allowed container memory limit (6 MiB). */
@@ -115,11 +122,16 @@ export interface ExecaDockerOptions {
 export function createDockerClient(options: ExecaDockerOptions = {}): DockerClient {
   const binary = options.binary ?? "docker";
 
-  async function docker(args: string[], timeoutMs = 120_000): Promise<string> {
+  async function docker(
+    args: string[],
+    timeoutMs = 120_000,
+    signal?: AbortSignal,
+  ): Promise<string> {
     const result = await execa(binary, args, {
       reject: false,
       timeout: timeoutMs,
       stdin: "ignore",
+      ...(signal ? { cancelSignal: signal } : {}),
     });
     if (result.failed) {
       const detail = result.stderr?.trim() || result.shortMessage || errorMessage(result.cause);
@@ -149,9 +161,9 @@ export function createDockerClient(options: ExecaDockerOptions = {}): DockerClie
         throw new ToolError(`${advice}: ${detail}\n${WITHOUT_DOCKER}`, { cause: error });
       }
     },
-    async pull(image) {
+    async pull(image, signal) {
       try {
-        await docker(["pull", "--quiet", image], 15 * 60_000);
+        await docker(["pull", "--quiet", image], 15 * 60_000, signal);
       } catch (error) {
         const detail = errorMessage(error);
         const escapedImage = image.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -193,7 +205,17 @@ export function createDockerClient(options: ExecaDockerOptions = {}): DockerClie
     async removeVolume(name) {
       await docker(["volume", "rm", "--force", name]);
     },
-    async run(spec) {
+    async removeContainer(name) {
+      try {
+        await docker(["rm", "--force", name], 60_000);
+      } catch (error) {
+        // Newer versions of docker report success for this, older ones an error.
+        if (!/no such container/i.test(errorMessage(error))) {
+          throw error;
+        }
+      }
+    },
+    async run(spec, signal) {
       const started = Date.now();
       const result = await execa(binary, dockerRunArgs(spec), {
         reject: false,
@@ -201,6 +223,9 @@ export function createDockerClient(options: ExecaDockerOptions = {}): DockerClie
         stdin: "ignore",
         encoding: "buffer",
         maxBuffer: 256 * 1024 * 1024,
+        // `docker run` passes a SIGTERM on to the container instead of stopping.
+        killSignal: "SIGKILL",
+        ...(signal ? { cancelSignal: signal } : {}),
       });
       if (result.timedOut) {
         // execa killed the CLI; the container keeps running until we remove it.

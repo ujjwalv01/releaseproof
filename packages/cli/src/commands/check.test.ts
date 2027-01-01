@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type CheckOptions, type CheckReport, ToolError } from "@releaseproof/core";
+import { AbortedError, type CheckOptions, type CheckReport, ToolError } from "@releaseproof/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runCheckCommand } from "./check.js";
 
@@ -1031,5 +1031,32 @@ describe("runCheckCommand with --tarball", () => {
       sha512: "ab".repeat(32),
       files: 1,
     });
+  });
+});
+
+describe("runCheckCommand when it is interrupted (#110)", () => {
+  it("passes the signal on, prints no report and writes no file", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "releaseproof-cli-abort-"));
+    try {
+      const report = path.join(dir, "report.json");
+      const vsa = path.join(dir, "x.vsa.json");
+      writeFileSync(vsa, "from an earlier run");
+      const { signal } = new AbortController();
+      const runCheck = vi.fn(async (_: CheckOptions): Promise<CheckReport> => {
+        throw new AbortedError();
+      });
+      const { out, err, io: streams } = io();
+      await expect(
+        runCheckCommand("x@1.0.0", { json: true, report, vsa }, streams, { runCheck, signal }),
+      ).rejects.toThrow(AbortedError);
+      expect(runCheck.mock.calls[0]?.[0].signal).toBe(signal);
+      // Not even the JSON error object: nothing went wrong, and there is no verdict.
+      expect(out).toEqual([]);
+      expect(err).toEqual([]);
+      expect(() => readFileSync(report)).toThrow(/ENOENT/);
+      expect(() => readFileSync(vsa)).toThrow(/ENOENT/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

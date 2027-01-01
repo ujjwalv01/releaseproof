@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { errorMessage, ToolError } from "../errors.js";
+import { setTimeout as sleep } from "node:timers/promises";
+import { AbortedError, errorMessage, ToolError } from "../errors.js";
 import {
   type ContainerResult,
   type ContainerSpec,
@@ -83,11 +84,20 @@ export interface RebuildOptions {
   keepVolume?: boolean | undefined;
   /** Progress lines for the UI. */
   log?: ((line: string) => void) | undefined;
+  /**
+   * Stops the rebuild: the running container and the volume are removed, then the call rejects
+   * with `AbortedError`.
+   */
+  signal?: AbortSignal | undefined;
   /** Injectable id source, for deterministic names in tests. */
   volumeId?: string | undefined;
+  /** Pause between two attempts to clean up after an abort. Injectable for tests. */
+  cleanupDelayMs?: number | undefined;
 }
 
 const OUTPUT_TAIL = 6000;
+const CLEANUP_ATTEMPTS = 5;
+const CLEANUP_DELAY_MS = 400;
 const UNPRIVILEGED = "1000:1000";
 
 function readToolVersion(stdout: Buffer): string | undefined {
@@ -116,7 +126,8 @@ function textTail(result: ContainerResult, includeStdout: boolean): string {
 /**
  * Rebuilds `target` from `source` in Docker and returns the packed tarball. Never throws
  * for a failing build: that is a `failed` result with the stage log. Throws ToolError for
- * an invalid image override or when Docker itself is unusable.
+ * an invalid image override or when Docker itself is unusable, and AbortedError when
+ * `options.signal` aborts.
  */
 export async function rebuildPackage(
   source: SourceRef,
@@ -129,6 +140,7 @@ export async function rebuildPackage(
   const memory = options.memory ?? "4g";
   const pidsLimit = options.pidsLimit ?? 4096;
   const log = options.log ?? (() => {});
+  const { signal } = options;
   const volume = `releaseproof-${options.volumeId ?? randomBytes(6).toString("hex")}`;
   const baseImage = `node:${DEFAULT_NODE_MAJOR}-bookworm`;
   const result: RebuildResult = { status: "failed", source, stages: [], volume };
@@ -139,6 +151,21 @@ export async function rebuildPackage(
     return result;
   };
 
+  let container: string | undefined;
+  const stopIfAborted = (): void => {
+    if (signal?.aborted) {
+      throw new AbortedError();
+    }
+  };
+
+  async function pullImage(image: string): Promise<void> {
+    try {
+      await docker.pull(image, signal);
+    } finally {
+      stopIfAborted();
+    }
+  }
+
   async function runStage(
     stage: StageName,
     spec: Omit<ContainerSpec, "name" | "volume" | "memory" | "pidsLimit" | "workdir" | "user"> & {
@@ -147,15 +174,21 @@ export async function rebuildPackage(
     includeStdoutInLog: boolean,
   ): Promise<ContainerResult> {
     log(`${stage}: ${spec.image} (network ${spec.network})`);
-    const outcome = await docker.run({
-      ...spec,
-      name: `${volume}-${stage}`,
-      volume,
-      memory,
-      pidsLimit,
-      workdir: "/work",
-      user: spec.user ?? UNPRIVILEGED,
-    });
+    container = `${volume}-${stage}`;
+    const outcome = await docker.run(
+      {
+        ...spec,
+        name: container,
+        volume,
+        memory,
+        pidsLimit,
+        workdir: "/work",
+        user: spec.user ?? UNPRIVILEGED,
+      },
+      signal,
+    );
+    stopIfAborted();
+    container = undefined;
     result.stages.push({
       stage,
       image: spec.image,
@@ -175,11 +208,46 @@ export async function rebuildPackage(
     return `${stage} stage ${why}`;
   }
 
+  /**
+   * Removes what an interrupted rebuild leaves behind. When its command is stopped, Docker can
+   * still be creating the container, which would bring the volume back too. So a pass without
+   * an error counts only when the one after it has none either.
+   */
+  async function removeLeftovers(): Promise<void> {
+    let clean = 0;
+    let problem: unknown;
+    for (let attempt = 0; attempt < CLEANUP_ATTEMPTS && clean < 2; attempt += 1) {
+      if (attempt > 0) {
+        await sleep(options.cleanupDelayMs ?? CLEANUP_DELAY_MS);
+      }
+      try {
+        if (container) {
+          await docker.removeContainer(container);
+        }
+        if (!options.keepVolume) {
+          await docker.removeVolume(volume);
+        }
+        clean += 1;
+      } catch (error) {
+        clean = 0;
+        problem = error;
+      }
+    }
+    if (clean === 0) {
+      log(`could not clean up ${volume}: ${errorMessage(problem)}`);
+    } else if (options.keepVolume) {
+      log(`volume ${volume} kept`);
+    }
+  }
+
+  stopIfAborted();
   const serverVersion = await docker.serverVersion();
+  stopIfAborted();
   log(`docker engine ${serverVersion}`);
-  await docker.createVolume(volume);
   try {
-    await docker.pull(baseImage);
+    await docker.createVolume(volume);
+    stopIfAborted();
+    await pullImage(baseImage);
 
     const initTimeoutMs = 60_000;
     const init = await runStage(
@@ -286,9 +354,10 @@ export async function rebuildPackage(
       log(`warning: ${warning}`);
     }
     if (plan.image !== baseImage) {
-      await docker.pull(plan.image);
+      await pullImage(plan.image);
     }
     result.imageDigest = await docker.imageDigest(plan.image);
+    stopIfAborted();
 
     let toolVersion: string | undefined;
     if (plan.install) {
@@ -363,12 +432,14 @@ export async function rebuildPackage(
     result.status = "ok";
     return result;
   } catch (error) {
-    if (error instanceof ToolError) {
+    if (error instanceof ToolError || error instanceof AbortedError) {
       throw error;
     }
     return fail(`unexpected error: ${errorMessage(error)}`);
   } finally {
-    if (!options.keepVolume) {
+    if (signal?.aborted) {
+      await removeLeftovers();
+    } else if (!options.keepVolume) {
       await docker.removeVolume(volume).catch(() => undefined);
     }
   }
