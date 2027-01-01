@@ -8,6 +8,7 @@ import {
   checkLinks,
   escapeHtml,
   GOOGLE_VERIFICATION_FILE,
+  HOME_TITLE,
   imagePath,
   PAGES,
   pageUrl,
@@ -16,6 +17,7 @@ import {
   renderMarkdown,
   renderPage,
   rewriteHref,
+  SHARE_IMAGE,
   SITE_URL,
   slugify,
   withoutGithubOnly,
@@ -290,7 +292,7 @@ describe("build", () => {
     for (const entry of PAGES) {
       const html = page(entry.output);
       const isHome = entry.output === "index.html";
-      const expectedTitle = isHome ? "releaseproof · Home" : `${entry.label} · releaseproof`;
+      const expectedTitle = isHome ? HOME_TITLE : `${entry.label} · releaseproof`;
       const expectedDescription = isHome
         ? "releaseproof verifies that an npm release matches its source: it rebuilds the package from the certified commit and compares the two, file by file."
         : `releaseproof documentation: ${entry.label}`;
@@ -306,7 +308,17 @@ describe("build", () => {
       expect(html).toContain(`<meta property="og:url" content="${escapeHtml(expectedUrl)}">`);
       expect(html).toContain('<meta property="og:type" content="website">');
       expect(html).toContain('<meta property="og:site_name" content="releaseproof">');
+      expect(html).toContain(`<title>${escapeHtml(expectedTitle)}</title>`);
+      expect(html).toContain(`<meta property="og:image" content="${SITE_URL}${SHARE_IMAGE.file}">`);
+      expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
     }
+  });
+
+  it("publishes the share image as a PNG of the size the pages state", () => {
+    const png = readFileSync(path.join(outDir, SHARE_IMAGE.file));
+    expect(png.subarray(1, 4).toString("latin1")).toBe("PNG");
+    expect(png.readUInt32BE(16)).toBe(SHARE_IMAGE.width);
+    expect(png.readUInt32BE(20)).toBe(SHARE_IMAGE.height);
   });
 
   it("gives every rule its own anchor on the rules page", () => {

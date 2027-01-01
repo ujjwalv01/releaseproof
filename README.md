@@ -111,8 +111,10 @@ versions carried valid provenance. The maintainers learned about it from an
 outside security company.
 
 npm's answer is **staged publishing**: a release waits until a maintainer
-approves it with 2FA. From January 2027, tokens that bypass 2FA can only stage
-releases, not publish them. That puts every serious maintainer in front of an
+approves it with 2FA. npm plans to end direct publishing with tokens that bypass
+2FA on [February 28, 2027](https://github.com/orgs/community/discussions/215216).
+After that, a pipeline that used such a token has to stage its releases or move to
+trusted publishing. That puts many more maintainers in front of an
 **Approve** button, but npm shows no diff and no scan there. The maintainer has
 to decide, on their own, whether the tarball is really theirs.
 
