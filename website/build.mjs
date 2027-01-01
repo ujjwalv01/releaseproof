@@ -22,6 +22,15 @@ import { Marked } from "marked";
 
 export const REPOSITORY = "https://github.com/ujjwalv01/releaseproof";
 export const SITE_URL = "https://ujjwalv01.github.io/releaseproof/";
+/** What search results and shared links call the home page. */
+export const HOME_TITLE = "Verify an npm package matches its source · releaseproof";
+/** The picture of a shared link, rendered from images/share.svg: previews do not show SVG. */
+export const SHARE_IMAGE = {
+  file: "images/share.png",
+  width: 1200,
+  height: 630,
+  alt: "releaseproof: does this npm package match its source code? A check of sigstore@5.0.0 found 9 identical files, 0 changed. Verdict: MATCHES SOURCE.",
+};
 export const SPONSOR_URL = "https://github.com/sponsors/ujjwalv01";
 /** Proves to Google Search Console who owns the site. Google checks again, so it must stay. */
 export const GOOGLE_VERIFICATION_FILE = "google0b4ac7ac2a6bfeb4.html";
@@ -336,7 +345,7 @@ export function renderRobotsTxt() {
 /** One page of the site: header, menu, the rendered Markdown and a sidebar of boxes. */
 export function renderPage({ page, body, site, headings = [], base = "" }) {
   const isHome = page.output === "index.html";
-  const title = isHome ? "releaseproof · Home" : `${page.label} · releaseproof`;
+  const title = isHome ? HOME_TITLE : `${page.label} · releaseproof`;
   const description = isHome
     ? "releaseproof verifies that an npm release matches its source: it rebuilds the package from the certified commit and compares the two, file by file."
     : `releaseproof documentation: ${page.label}`;
@@ -379,6 +388,11 @@ ${robotsMeta}<meta property="og:title" content="${escapeHtml(title)}">
 <meta property="og:description" content="${escapeHtml(description)}">
 ${ogUrlMeta}<meta property="og:type" content="website">
 <meta property="og:site_name" content="releaseproof">
+<meta property="og:image" content="${SITE_URL}${SHARE_IMAGE.file}">
+<meta property="og:image:width" content="${SHARE_IMAGE.width}">
+<meta property="og:image:height" content="${SHARE_IMAGE.height}">
+<meta property="og:image:alt" content="${escapeHtml(SHARE_IMAGE.alt)}">
+<meta name="twitter:card" content="summary_large_image">
 <title>${escapeHtml(title)}</title>
 ${canonicalLink}<link rel="icon" href="${base}images/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${base}style.css">
