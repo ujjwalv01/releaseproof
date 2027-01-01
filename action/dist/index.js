@@ -75937,7 +75937,7 @@ function formatVerificationSummary(statement) {
 // ../packages/cli/package.json
 var package_default = {
   name: "releaseproof",
-  version: "0.5.0",
+  version: "0.6.0",
   description: "Verify that an npm release matches its source before you approve it.",
   keywords: [
     "npm",

@@ -1,5 +1,21 @@
 # releaseproof
 
+## 0.6.0
+
+### Minor Changes
+
+- [#307](https://github.com/ujjwalv01/releaseproof/pull/307) [`242f889`](https://github.com/ujjwalv01/releaseproof/commit/242f889e18438a3f369c183b35a83454d032ff3a) Thanks [@ujjwalv01](https://github.com/ujjwalv01)! - `releaseproof check` now compares the provenance of a release with that of the release before it. Provenance that the previous release had and this one lacks (`provenance-dropped`, high) or a different source repository (`provenance-repository-changed`, critical) means the verdict is no longer MATCHES SOURCE, even when every file is identical. Another workflow or trigger is a medium finding. The report gains a `Previous` line and the JSON report a `previous` section. `--no-previous`, or `compare-previous: "false"` in the Action, turns it off.
+
+- [#308](https://github.com/ujjwalv01/releaseproof/pull/308) [`34c2be9`](https://github.com/ujjwalv01/releaseproof/commit/34c2be9271cd2bdac0da66bfc87a12008ceed14e) Thanks [@ujjwalv01](https://github.com/ujjwalv01)! - Check where the source commit is in its repository. Provenance says which commit a release was built from, not that it was ever merged: GitHub also serves commits from deleted branches and from forks. A commit that is not on the default branch and that no tag or release branch has is now a `high` finding (`source-commit-not-on-default-branch`), so the verdict is DIFFERS FROM SOURCE even when every file matches. A tag, a release branch or the branch given with `--ref` makes it `info`, and a merged commit without a tag for the version gets the `low` `source-tag-missing`. The report has a new `History` line and the JSON report a `rebuild.history` object. When GitHub does not answer, a note says so.
+
+### Patch Changes
+
+- [#309](https://github.com/ujjwalv01/releaseproof/pull/309) [`4820cc9`](https://github.com/ujjwalv01/releaseproof/commit/4820cc906a4f5c716624847d06f381ea2fc52445) Thanks [@ujjwalv01](https://github.com/ujjwalv01)! - Ctrl+C and a cancelled workflow run no longer leave a Docker volume, or a running container, behind. The first SIGINT or SIGTERM removes both (the volume stays with `--keep-volume`), prints no verdict and exits with 130 or 143; a second one exits right away. A stage that runs into its time limit now also stops at once instead of a few seconds later.
+
+- [#301](https://github.com/ujjwalv01/releaseproof/pull/301) [`f587565`](https://github.com/ujjwalv01/releaseproof/commit/f5875659a2e1341c957328120c5dc29496dd75c4) Thanks [@blazze-dev](https://github.com/blazze-dev)! - `releaseproof check --help` now shows usage examples.
+
+- [#304](https://github.com/ujjwalv01/releaseproof/pull/304) [`d6cb5d5`](https://github.com/ujjwalv01/releaseproof/commit/d6cb5d56625287383db0d808f38e4d06adcde497) Thanks [@ujjwalv01](https://github.com/ujjwalv01)! - The npm package now has keywords, so it can be found by searching for provenance, staged publishing or supply chain security.
+
 ## 0.5.0
 
 ### Minor Changes
