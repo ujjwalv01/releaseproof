@@ -7,6 +7,7 @@ import {
   CONTENT_SECURITY_POLICY,
   checkLinks,
   escapeHtml,
+  GOOGLE_VERIFICATION_FILE,
   imagePath,
   PAGES,
   pageUrl,
@@ -275,6 +276,14 @@ describe("build", () => {
     const robots = page("robots.txt");
     expect(robots).toContain("User-agent: *\nAllow: /");
     expect(robots).toContain(`Sitemap: ${SITE_URL}sitemap.xml`);
+  });
+
+  it("publishes Google's verification file unchanged, outside the menu and the sitemap", () => {
+    expect(page(GOOGLE_VERIFICATION_FILE)).toBe(
+      `google-site-verification: ${GOOGLE_VERIFICATION_FILE}`,
+    );
+    expect(page("sitemap.xml")).not.toContain(GOOGLE_VERIFICATION_FILE);
+    expect(page("index.html")).not.toContain(GOOGLE_VERIFICATION_FILE);
   });
 
   it("includes canonical link and Open Graph metadata on every page", () => {

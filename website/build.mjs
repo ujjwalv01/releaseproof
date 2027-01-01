@@ -23,6 +23,8 @@ import { Marked } from "marked";
 export const REPOSITORY = "https://github.com/ujjwalv01/releaseproof";
 export const SITE_URL = "https://ujjwalv01.github.io/releaseproof/";
 export const SPONSOR_URL = "https://github.com/sponsors/ujjwalv01";
+/** Proves to Google Search Console who owns the site. Google checks again, so it must stay. */
+export const GOOGLE_VERIFICATION_FILE = "google0b4ac7ac2a6bfeb4.html";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, "..");
 
@@ -518,6 +520,7 @@ export function build({
   }
   const assets = [
     "style.css",
+    GOOGLE_VERIFICATION_FILE,
     // The JSON schema of releaseproof.json; policy files point their "$schema" at it.
     ...readdirSync(path.join(HERE, "schema")).map((f) => `schema/${f}`),
     ...readdirSync(path.join(HERE, "images")).map((f) => `images/${f}`),
