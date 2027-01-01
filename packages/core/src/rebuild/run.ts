@@ -6,6 +6,7 @@ import {
   createDockerClient,
   type DockerClient,
 } from "./docker.js";
+import { HISTORY_JS, HISTORY_TIMEOUT_MS, parseHistory, type SourceHistory } from "./history.js";
 import { InspectionError, parseInspection, type RepoInspection } from "./inspect.js";
 import {
   type BuildPlan,
@@ -26,7 +27,7 @@ import {
 } from "./scripts.js";
 import type { SourceRef } from "./source.js";
 
-export type StageName = "init" | "clone" | "install" | "build" | "export";
+export type StageName = "init" | "clone" | "history" | "install" | "build" | "export";
 
 export interface StageLog {
   stage: StageName;
@@ -45,6 +46,8 @@ export interface RebuildResult {
   failure?: string | undefined;
   source: SourceRef;
   inspection?: RepoInspection | undefined;
+  /** Whether the commit is on the default branch or tagged. Never decides `status`. */
+  history?: SourceHistory | undefined;
   plan?: BuildPlan | undefined;
   image?: string | undefined;
   imageDigest?: string | undefined;
@@ -237,6 +240,28 @@ export async function rebuildPackage(
       return fail(`checked out ${inspection.commit} but expected ${source.commit}`);
     }
     result.inspection = inspection;
+
+    // Asked for every commit, also when the build fails later. It runs apart from the clone so
+    // that nothing it does can change what is built, or stop the rebuild when it fails.
+    const history = await runStage(
+      "history",
+      {
+        image: baseImage,
+        network: "bridge",
+        env: {
+          HOME: "/tmp",
+          GIT_TERMINAL_PROMPT: "0",
+          RP_REPOSITORY: source.repository,
+          RP_COMMIT: source.commit,
+          RP_REF: source.ref ?? "",
+        },
+        argv: ["node", "-e", HISTORY_JS],
+        timeoutMs: HISTORY_TIMEOUT_MS,
+        volumeReadOnly: true,
+      },
+      false,
+    );
+    result.history = parseHistory(history.stdout.toString("utf8"), source.commit);
 
     const planned = planBuild({
       inspection,

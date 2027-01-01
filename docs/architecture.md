@@ -97,11 +97,13 @@ transparency log.
 
 Rebuilds the package from source inside Docker. `validateSource` and `sourceFromProvenance` live
 in `source.ts`, where `validateSource` checks the repository and commit. `rebuildPackage` in
-`run.ts` runs the five stages: `init`, `clone`, `install`, `build` and `export`. `parseInspection`
+`run.ts` runs the six stages: `init`, `clone`, `history`, `install`, `build` and `export`. `parseInspection`
 ([`inspect.ts`](../packages/core/src/rebuild/inspect.ts)) reads what the clone stage reports
 about the repository, and `planBuild` ([`plan.ts`](../packages/core/src/rebuild/plan.ts)) turns
 that into a `BuildPlan` as a pure function without Docker.
-[`scripts.ts`](../packages/core/src/rebuild/scripts.ts) holds the shell scripts for the stages,
+[`history.ts`](../packages/core/src/rebuild/history.ts) holds the script of the history stage,
+which asks the remote whether the commit was merged or tagged, and `parseHistory`.
+[`scripts.ts`](../packages/core/src/rebuild/scripts.ts) holds the shell scripts of the others,
 and [`docker.ts`](../packages/core/src/rebuild/docker.ts) holds `dockerRunArgs` and the
 `DockerClient` interface. A failed stage produces a `RebuildResult` with status `failed`, not
 an exception. See [design-rebuild.md](design-rebuild.md) for the reasons behind this design.
@@ -126,10 +128,11 @@ and `unifiedDiff` for text files.
 
 Turns what the check saw into findings. A rule is a pure function from a `RuleContext` to a list
 of `Finding`, with types in [`types.ts`](../packages/core/src/rules/types.ts). `ALL_RULES` in
-`index.ts` lists the six groups: `provenanceRules`, `continuityRules`, `manifestRules`,
-`fileRules`, `sourceRules` and `policyRules`. `runRules` runs them and sorts the findings. The rule files are
+`index.ts` lists the seven groups: `provenanceRules`, `continuityRules`, `manifestRules`,
+`fileRules`, `sourceRules`, `historyRules` and `policyRules`. `runRules` runs them and sorts the findings. The rule files are
 [`provenance.ts`](../packages/core/src/rules/provenance.ts),
 [`continuity.ts`](../packages/core/src/rules/continuity.ts),
+[`history.ts`](../packages/core/src/rules/history.ts),
 [`manifest.ts`](../packages/core/src/rules/manifest.ts),
 [`files.ts`](../packages/core/src/rules/files.ts),
 [`code.ts`](../packages/core/src/rules/code.ts),

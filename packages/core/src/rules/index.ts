@@ -1,5 +1,6 @@
 import { continuityRules } from "./continuity.js";
 import { fileRules } from "./files.js";
+import { historyRules } from "./history.js";
 import { manifestRules } from "./manifest.js";
 import { policyRules } from "./policy.js";
 import { provenanceRules } from "./provenance.js";
@@ -34,6 +35,7 @@ export const ALL_RULES: Rule[] = [
   manifestRules,
   fileRules,
   sourceRules,
+  historyRules,
   policyRules,
 ];
 
@@ -48,6 +50,7 @@ export * from "./code.js";
 export * from "./continuity.js";
 export * from "./expectations.js";
 export * from "./files.js";
+export * from "./history.js";
 export * from "./manifest.js";
 export * from "./policy.js";
 export * from "./provenance.js";

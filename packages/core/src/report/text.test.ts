@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CheckReport } from "../check/run.js";
+import type { SourceHistory } from "../rebuild/history.js";
 import { formatReport } from "./text.js";
 
 const commit = "7d2900eca1c22b3f87c13987c8d4b7c9a29b733a";
@@ -631,5 +632,58 @@ Verdict: MATCHES SOURCE: 9 files identical to a clean build of ${sourceText}
 
     const withoutVol = formatReport(report());
     expect(withoutVol).not.toContain("docker volume rm");
+  });
+
+  describe("History row", () => {
+    const history = { commit: "b".repeat(40), defaultBranch: "main", branches: [], problems: [] };
+    const textWith = (overrides: Partial<SourceHistory>) =>
+      formatReport(
+        report({
+          rebuild: {
+            status: "ok",
+            stages: [],
+            durationMs: 0,
+            history: { ...history, tags: [], ...overrides },
+          },
+        }),
+      );
+
+    it("says where the commit is, naming the tag of this version first", () => {
+      expect(textWith({ onDefaultBranch: true, tags: ["a@5.0.0", "sigstore@5.0.0"] })).toContain(
+        "\nHistory      the commit is on main, tag sigstore@5.0.0\nRebuild ",
+      );
+      expect(textWith({ onDefaultBranch: false, branches: ["release/v1"] })).toContain(
+        "\nHistory      the commit is not on main, no tag, on release/v1\n",
+      );
+      expect(
+        textWith({
+          onDefaultBranch: undefined,
+          defaultBranch: undefined,
+          problems: ["refs-unreadable", "default-branch-unreadable"],
+        }),
+      ).toContain("\nHistory      not known whether the commit is on the default branch\n");
+    });
+
+    it("is absent when nobody looked", () => {
+      expect(formatReport(report())).not.toContain("History");
+    });
+  });
+
+  it("does not blame the history stage for a failed rebuild", () => {
+    const stage = { image: "node:22-bookworm", network: "bridge" as const, timedOut: false };
+    const text = formatReport(
+      report({
+        rebuild: {
+          status: "failed",
+          failure: "package x was not found in the repository at this commit",
+          stages: [
+            { ...stage, stage: "clone", exitCode: 0, durationMs: 1, output: "" },
+            { ...stage, stage: "history", exitCode: 1, durationMs: 1, output: "fatal: no" },
+          ],
+          durationMs: 0,
+        },
+      }),
+    );
+    expect(text).not.toContain("last output");
   });
 });

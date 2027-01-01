@@ -59,6 +59,9 @@ describe.skipIf(!process.env.RELEASEPROOF_DOCKER_TESTS)("rebuildPackage (docker)
     for (const entry of diff.onlyInRebuild) {
       console.log(`[${spec}] only in rebuild: ${entry.path}`);
     }
+    console.log(`[${spec}] history ${JSON.stringify(rebuild.history)}`);
+    // Merged and tagged: no finding about the source commit.
+    expect(rebuild.history).toMatchObject({ onDefaultBranch: true, problems: [] });
     return { rebuild, diff };
   }
 

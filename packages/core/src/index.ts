@@ -19,6 +19,7 @@ export * from "./provenance/rekor.js";
 export * from "./provenance/types.js";
 export * from "./provenance/verify.js";
 export * from "./rebuild/docker.js";
+export * from "./rebuild/history.js";
 export * from "./rebuild/inspect.js";
 export * from "./rebuild/plan.js";
 export * from "./rebuild/run.js";

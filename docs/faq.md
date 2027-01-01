@@ -36,6 +36,7 @@ Read it from top to bottom:
 | `workflow …, trigger …, … runner` | Known certificate details: which workflow built the release, which event triggered it, and whether its runner was GitHub-hosted or self-hosted. Missing details are omitted. |
 | `log https://search.sigstore.dev/…` | A link to the verified bundle's Rekor transparency-log entry by log index, with its integration time in UTC when that time is valid. This is the provenance entry's timestamp, not the time of this check; the line is omitted without a valid log index. |
 | `Previous` | The release before this one and the repository, workflow and trigger that its certificate names. When something differs from this release, a finding below says so; see [continuity rules](rules.md#continuity-rules). The line is absent with `--no-previous` and for a tarball checked with `--tarball`. |
+| `History` | Where the source commit is in its repository: on the default branch or not, and a tag that points at it. See [the commit's place in the repository](rules.md#the-commits-place-in-the-repository). The line is absent when nothing was cloned. |
 | `Rebuild OK (43s)` | The rebuild succeeded, taking 43 seconds; the rest names the Docker image tag, package manager/version and selected build script. This duration covers the rebuild, not the whole check. |
 | `image digest …` | The exact Docker image used, identified by its content digest rather than its movable tag; it pins the container image, not the package tarball. The text abbreviates the digest; [the JSON report](json-report.md#rebuild) keeps it in full, and the line is absent if Docker did not provide one. |
 | `Files` | Counts of non-directory paths: identical entries, entries present in both but changed, entries only in the release, and entries only in the rebuild. Archive metadata such as timestamps, ownership and ordering is ignored; permission-only differences have a separate ignored count when present (see [normalization and verdict rules](rules.md#verdict)). |
@@ -184,7 +185,9 @@ or credentials from the host.
 
 The rebuild is split into stages that share one Docker volume:
 
-1. **Clone**, with network: the certified (or named) commit is fetched from GitHub.
+1. **Clone**, with network: the certified (or named) commit is fetched from GitHub. Next to it,
+   a separate container that cannot write to the volume asks GitHub whether that commit is on
+   the default branch or tagged.
 2. **Install**, with network: dependencies come from the lockfile, with lifecycle scripts
    ignored (`--ignore-scripts`, frozen lockfile).
 3. **Build**, without network (`--network none`): dependency install scripts run here, offline,

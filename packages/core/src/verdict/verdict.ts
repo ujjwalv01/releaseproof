@@ -88,6 +88,7 @@ export function buildVerdict(input: VerdictInput): Verdict {
     provenanceHidden: input.provenanceHidden,
     previous: input.previous,
     expectations: input.expectations,
+    history: rebuild?.history,
     rebuildWarnings: rebuild?.plan?.warnings ?? [],
     policy: input.policy,
   });

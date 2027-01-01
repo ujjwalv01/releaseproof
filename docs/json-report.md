@@ -135,14 +135,28 @@ The release before the checked one, for the [continuity rules](./rules.md#contin
 | `image` | string, optional | Docker image used. |
 | `imageDigest` | string, optional | Full digest of that image. |
 | `toolVersion` | string, optional | Package manager version used, for example `npm 10.9.9`. |
+| `history` | object, optional | Where the source commit is in its repository. See below. Absent when no commit was cloned. |
 | `plan` | object, optional | The build plan: `packageDir`, `manager`, `nodeMajor`, `nodeSource`, `buildSource` and `warnings` (string[]). `nodeSource` and `buildSource` say where the value came from: an option, the source's policy file, or what was detected. |
 | `stages` | object[] | One entry per container stage. See below. |
 | `durationMs` | number | Time spent rebuilding, in milliseconds. |
 | `volume` | string, optional | Docker volume kept when `--keep-volume` was passed; absent otherwise. |
 
-Each entry of `stages`: `stage` (`init`, `clone`, `install`, `build` or `export`), `image`,
-`network` (`bridge` or `none`), `exitCode` (number or `null`), `timedOut` (boolean),
-`durationMs` and `output` (the last part of the stage's output).
+Each entry of `stages`: `stage` (`init`, `clone`, `history`, `install`, `build` or `export`),
+`image`, `network` (`bridge` or `none`), `exitCode` (number or `null`), `timedOut` (boolean),
+`durationMs` and `output` (the last part of the stage's output). The `history` stage can fail
+without failing the rebuild.
+
+`history` has these fields:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `commit` | string | The source commit. |
+| `defaultBranch` | string, optional | Name of the repository's default branch. |
+| `onDefaultBranch` | boolean, optional | Whether the commit is in its history. Absent when that could not be found out; never read absent as `true`. |
+| `tags` | string[] | Tags that point at the commit, at most 500. |
+| `branches` | string[] | Release branches that contain the commit, and the branch the release was built from. Only looked for when the commit is not on the default branch and has no tag. |
+| `incomplete` | boolean, optional | `true` when the repository had more tags or branches than were looked at. |
+| `problems` | string[] | What could not be read: `refs-unreadable`, `default-branch-unreadable`, `branches-unreadable`. |
 
 ### `policy`
 

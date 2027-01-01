@@ -135,6 +135,7 @@ Provenance   VERIFIED  sigstore/sigstore-js@7d2900e on refs/heads/main
              workflow .github/workflows/release.yml, trigger push, github-hosted runner
              log https://search.sigstore.dev/?logIndex=1697019812, integrated 2026-06-01T21:02:50.000Z
 Previous     4.1.1, built from sigstore/sigstore-js (workflow .github/workflows/release.yml, trigger push)
+History      the commit is on main, tag sigstore@5.0.0
 Rebuild      OK (28s)  node:22-bookworm, npm 10.9.9, build: "build" script of packages/client (run from the root)
              image digest node@sha256:9e8b1147e80ab337…
 Files        9 identical, 0 changed, 0 only in release, 0 only in rebuild
@@ -304,13 +305,15 @@ statement and what a signed one does and does not prove.
 
 - Fetching a published or staged version and verifying its provenance against the Sigstore
   trust root, with the certificate (not the build's own claim) as the source of truth.
+- Checking that the source commit is on the repository's default branch, under a tag or on a
+  release branch, and not one that nobody merged.
 - Comparing the provenance with that of the previous release: provenance that is gone, or
   that names another repository, is a finding even when every file matches.
 - Rebuilding a package from the certified commit in a hardened Docker container and
   comparing it with the release file by file.
 - Checking a tarball on disk before it is published (`--tarball`), against a clean build of
   the commit you name.
-- 52 rules with graded severity ([docs/rules.md](./docs/rules.md)) and a verdict that fails
+- 54 rules with graded severity ([docs/rules.md](./docs/rules.md)) and a verdict that fails
   closed: a failed rebuild is "could not verify", never "safe".
 - Tested against real releases: 11 popular packages rebuild bit-for-bit, 0 false alarms
   ([results](./docs/real-world-results.md)).

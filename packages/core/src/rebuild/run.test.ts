@@ -33,6 +33,14 @@ const inspection: RepoInspection = {
   workflow: "node-version: 20\n",
 };
 
+const history = {
+  defaultBranch: "main",
+  onDefaultBranch: true,
+  tags: ["v1.0.0"],
+  branches: [],
+  problems: [],
+};
+
 type Responder = (spec: ContainerSpec) => Partial<ContainerResult>;
 
 class FakeDocker implements DockerClient {
@@ -78,6 +86,7 @@ function happyPath(overrides: Partial<Record<StageName, Responder>> = {}): FakeD
     clone: () => ({
       stdout: Buffer.from(`git noise\n${INSPECTION_MARKER}\n${JSON.stringify(inspection)}`),
     }),
+    history: () => ({ stdout: Buffer.from(JSON.stringify(history)) }),
     install: () => ({ stdout: Buffer.from(`${TOOL_VERSION_MARKER} 10.14.0\n`) }),
     build: () => ({ stdout: Buffer.from(`${tarballSha}  package.tgz\n`) }),
     export: () => ({ stdout: tarball }),
@@ -118,10 +127,11 @@ describe("rebuildPackage", () => {
     expect(result.imageDigest).toBe(`node@sha256:${"ab".repeat(32)}`);
     expect(result.plan?.manager.spec).toBe("pnpm@10.14.0");
     expect(result.inspection?.commit).toBe(commit);
-    expect(docker.stages()).toEqual(["init", "clone", "install", "build", "export"]);
+    expect(docker.stages()).toEqual(["init", "clone", "history", "install", "build", "export"]);
     expect(result.stages.map((s) => [s.stage, s.exitCode])).toEqual([
       ["init", 0],
       ["clone", 0],
+      ["history", 0],
       ["install", 0],
       ["build", 0],
       ["export", 0],
@@ -134,7 +144,7 @@ describe("rebuildPackage", () => {
   it("hardens every stage: unprivileged user, one volume, network only where needed", async () => {
     const docker = happyPath();
     await rebuildPackage(source, target, { docker, volumeId: "abc", memory: "2g", pidsLimit: 512 });
-    const [init, clone, install, build, exported] = docker.specs;
+    const [init, clone, history, install, build, exported] = docker.specs;
 
     expect(init).toMatchObject({
       user: "0:0",
@@ -153,6 +163,20 @@ describe("rebuildPackage", () => {
       RP_WORKFLOW: ".github/workflows/release.yml",
     });
     expect(clone?.env.RP_INSPECT_JS).toContain("ls-files");
+    // It can read the network and nothing of the build: the volume is read-only for it.
+    expect(history).toMatchObject({
+      user: "1000:1000",
+      network: "bridge",
+      image: "node:22-bookworm",
+      volumeReadOnly: true,
+    });
+    expect(history?.env).toEqual({
+      HOME: "/tmp",
+      GIT_TERMINAL_PROMPT: "0",
+      RP_REPOSITORY: "https://github.com/o/r",
+      RP_COMMIT: commit,
+      RP_REF: "refs/heads/main",
+    });
     expect(install).toMatchObject({
       user: "1000:1000",
       network: "bridge",
@@ -177,8 +201,8 @@ describe("rebuildPackage", () => {
   it("pins the floating package manager spec to the installed version for the offline build", async () => {
     const docker = happyPath();
     await rebuildPackage(source, target, { docker, volumeId: "abc" });
-    const installScript = docker.specs[2]?.argv[2] ?? "";
-    const buildScript = docker.specs[3]?.argv[2] ?? "";
+    const installScript = docker.specs[3]?.argv[2] ?? "";
+    const buildScript = docker.specs[4]?.argv[2] ?? "";
     expect(installScript).toContain("'corepack' 'pnpm@10' 'install'");
     expect(buildScript).toContain("'corepack' 'pnpm@10.14.0'");
     expect(buildScript).not.toMatch(/'pnpm@10' /);
@@ -209,11 +233,34 @@ describe("rebuildPackage", () => {
     );
   });
 
+  it("reports where the commit is in the repository, also when the build fails", async () => {
+    const built = await rebuildPackage(source, target, { docker: happyPath() });
+    expect(built.history).toEqual({ commit, ...history });
+    const failing = happyPath({ build: () => ({ exitCode: 1 }) });
+    const failed = await rebuildPackage(source, target, { docker: failing });
+    expect(failed).toMatchObject({ status: "failed", history: { onDefaultBranch: true } });
+  });
+
+  it.each([
+    { exitCode: 1, stderr: "node: not found" },
+    { exitCode: null, timedOut: true },
+    { stdout: Buffer.from("garbage") },
+  ])("rebuilds as usual when the history stage gives %j", async (answer) => {
+    const docker = happyPath({ history: () => answer });
+    const result = await rebuildPackage(source, target, { docker });
+    expect(result.status).toBe("ok");
+    expect(result.history).toMatchObject({
+      commit,
+      problems: ["refs-unreadable", "default-branch-unreadable"],
+    });
+    expect(result.history).not.toHaveProperty("onDefaultBranch");
+  });
+
   it("fails with the planner's reason when the package is not in the repository", async () => {
     const docker = happyPath();
     const result = await rebuildPackage(source, { name: "missing", version: "1.0.0" }, { docker });
     expect(result.failure).toBe("package missing was not found in the repository at this commit");
-    expect(docker.stages()).toEqual(["init", "clone"]);
+    expect(docker.stages()).toEqual(["init", "clone", "history"]);
   });
 
   it("reports a timed-out build with its time limit and a digest mismatch on export", async () => {
@@ -307,7 +354,7 @@ describe("rebuildPackage without an install stage", () => {
     });
     const result = await rebuildPackage(source, target, { docker, volumeId: "abc" });
     expect(result.status).toBe("ok");
-    expect(docker.stages()).toEqual(["init", "clone", "build", "export"]);
+    expect(docker.stages()).toEqual(["init", "clone", "history", "build", "export"]);
     expect(result.plan?.installSkipped).toMatch(/npm pack needs no node_modules/);
     expect(result.toolVersion).toBe("npm 10.9.9");
   });

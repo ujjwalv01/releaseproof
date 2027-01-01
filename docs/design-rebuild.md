@@ -39,6 +39,7 @@ host                       container (volume /work, user 1000)
 ----                       ---------------------------------------------
 validate source ──────────▶ stage 1  clone   [network]  git fetch commit; inspect repo → JSON
 plan build  ◀──────────────          (no repo code runs; only git + reading files)
+            ──────────────▶          history [network]  is the commit merged or tagged?
             ──────────────▶ stage 2  deps    [network]  install with scripts ignored
             ──────────────▶ stage 3  build   [no net]   run dep scripts, build, npm pack
 read tarball ◀────────────  stage 4  export             cat /work/out/package.tgz
@@ -55,6 +56,14 @@ compare release vs rebuild
   a tracked `releaseproof.json` at the root and next to each `package.json` (the
   [policy file](./policy.md); regular files only, 64 KiB each), and whether submodules
   exist. Only `git` and file reads run here.
+- **The history stage** runs right after it, in a container of its own. It lists the remote's
+  branches and tags and fetches the commits of the default branch without trees or file
+  contents (`--filter=tree:0`), to find out whether the source commit was ever merged or
+  tagged. It is separate from the clone for two reasons: the checkout that gets built stays as
+  it was (a shallow clone of one commit; build tools can read the git state), and nothing that
+  goes wrong here can fail the rebuild. It mounts the volume read-only and works in the
+  container's own `/tmp`. An answer that is missing stays missing: it becomes a note in the
+  report, never a pass.
 - **Planning** is pure TypeScript on the host (testable with fixtures), see section 4.
 - **Stage 2** runs the chosen image, enables Corepack, installs with the lockfile frozen and
   **scripts ignored**: `npm ci --ignore-scripts`, `pnpm install --frozen-lockfile

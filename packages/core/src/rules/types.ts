@@ -2,6 +2,7 @@ import type { DiffResult } from "../diff/compare.js";
 import type { TarballContents } from "../diff/tarball.js";
 import type { Acknowledgement } from "../policy/policy.js";
 import type { ProvenanceResult, ProvenanceStatus, VerifiedSource } from "../provenance/types.js";
+import type { SourceHistory } from "../rebuild/history.js";
 import type { Expectations } from "./expectations.js";
 
 /**
@@ -100,6 +101,8 @@ export interface RuleContext {
   expectations: Expectations;
   /** The policy of the source commit. Undefined when no commit was inspected. */
   policy?: PolicyContext | undefined;
+  /** Where the source commit is in the repository. Undefined when no commit was cloned. */
+  history?: SourceHistory | undefined;
   /** Warnings from the build planner (version mismatch, no lockfile…). */
   rebuildWarnings: string[];
 }

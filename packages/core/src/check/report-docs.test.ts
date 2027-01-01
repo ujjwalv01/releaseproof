@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { verifiedProvenance } from "../../test/context.js";
 import { packFixture } from "../../test/tarballs.js";
 import { computeDigests } from "../fetch/digests.js";
+import { parseHistory } from "../rebuild/history.js";
 import { planBuild } from "../rebuild/plan.js";
 import { type CheckDeps, type CheckReport, runCheck } from "./run.js";
 
@@ -125,6 +126,7 @@ describe("docs/json-report.md", () => {
         tarball: await packFixture("clean"),
         image: "node:22-bookworm",
         toolVersion: "npm 10.9.9",
+        history: parseHistory('{"onDefaultBranch":true,"tags":["v1.0.0"]}', source.commit),
         // A commit with a policy file, so that the report has its `policy` section.
         plan: samplePlan(source.commit),
       }),

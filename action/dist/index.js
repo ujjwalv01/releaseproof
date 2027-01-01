@@ -12191,13 +12191,13 @@ var require_headers = __commonJS({
           return this.#headersList[kHeadersSortedMap];
         }
         const headers = [];
-        const names = this.#headersList.toSortedArray();
+        const names2 = this.#headersList.toSortedArray();
         const cookies = this.#headersList.cookies;
         if (cookies === null || cookies.length === 1) {
-          return this.#headersList[kHeadersSortedMap] = names;
+          return this.#headersList[kHeadersSortedMap] = names2;
         }
-        for (let i3 = 0; i3 < names.length; ++i3) {
-          const { 0: name, 1: value } = names[i3];
+        for (let i3 = 0; i3 < names2.length; ++i3) {
+          const { 0: name, 1: value } = names2[i3];
           if (name === "set-cookie") {
             for (let j = 0; j < cookies.length; ++j) {
               headers.push([name, cookies[j]]);
@@ -56612,11 +56612,11 @@ function merge(defaults2, route, options) {
 }
 function addQueryParameters(url, parameters) {
   const separator = /\?/.test(url) ? "&" : "?";
-  const names = Object.keys(parameters);
-  if (names.length === 0) {
+  const names2 = Object.keys(parameters);
+  if (names2.length === 0) {
     return url;
   }
-  return url + separator + names.map((name) => {
+  return url + separator + names2.map((name) => {
     if (name === "q") {
       return "q=" + parameters.q.split("+").map(encodeURIComponent).join("+");
     }
@@ -72072,6 +72072,122 @@ ${WITHOUT_DOCKER}`, { cause: error2 });
   };
 }
 
+// ../packages/core/src/rebuild/history.ts
+var HISTORY_PROBLEMS = [
+  "refs-unreadable",
+  "default-branch-unreadable",
+  "branches-unreadable"
+];
+var MAX_HISTORY_TAGS = 500;
+var MAX_HISTORY_BRANCHES = 500;
+var RELEASE_BRANCH_RE = /^(?:(?:releases?|maintenance|support)[/-][^/].*|v?\d+(?:\.(?:\d+|x))*(?:-(?:stable|lts|latest|dev|maintenance))?|next-(?:major|\d+)|(?:next|latest|stable|lts|canary|alpha|beta|rc)(?:-release)?|main|master)$/;
+var REF_NAME_RE = /^(?!.*\.\.)[^\s~^:?*[\\\p{C}]{1,255}$/u;
+var HISTORY_JS = String.raw`
+const { execFileSync } = require("node:child_process");
+const { mkdtempSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+
+const commit = process.env.RP_COMMIT;
+const url = process.env.RP_REPOSITORY + ".git";
+const builtFrom = process.env.RP_REF || "";
+const releaseBranch = ${RELEASE_BRANCH_RE};
+const dir = mkdtempSync(join(tmpdir(), "history-"));
+const repo = join(dir, "history.git");
+const git = (seconds, ...args) =>
+  execFileSync("git", args, {
+    timeout: seconds * 1000,
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "inherit"],
+  }).toString();
+const has = (commits) => ("\n" + commits).includes("\n" + commit + "\n");
+const out = { tags: [], branches: [], problems: [] };
+const attempt = (problem, step) => {
+  try {
+    step();
+  } catch (error) {
+    console.error(problem + ": " + error.message.split("\n")[0]);
+    out.problems.push(problem);
+  }
+};
+
+let heads = [];
+attempt("refs-unreadable", () => {
+  const tags = new Set();
+  for (const line of git(60, "ls-remote", "--heads", "--tags", url).split("\n")) {
+    const [sha, ref = ""] = line.split("\t");
+    if (ref.startsWith("refs/heads/")) heads.push(ref.slice(11));
+    // An annotated tag is listed twice; the line that ends in ^{} has the commit.
+    else if (sha === commit && ref.startsWith("refs/tags/"))
+      tags.add(ref.slice(10).replace(/\^\{\}$/, ""));
+  }
+  out.tags = [...tags].sort().slice(0, ${MAX_HISTORY_TAGS});
+  if (tags.size > out.tags.length) out.incomplete = true;
+});
+attempt("default-branch-unreadable", () => {
+  git(120, "clone", "-q", "--bare", "--single-branch", "--no-tags", "--filter=tree:0", url, repo);
+  out.defaultBranch = git(10, "-C", repo, "symbolic-ref", "HEAD").trim().slice(11);
+  out.onDefaultBranch = has(git(60, "-C", repo, "rev-list", "HEAD"));
+});
+if (out.onDefaultBranch === false && out.tags.length === 0) {
+  attempt("branches-unreadable", () => {
+    const first = heads.filter((name) => "refs/heads/" + name === builtFrom);
+    const named = heads.filter((name) => releaseBranch.test(name) && !first.includes(name)).sort();
+    const all = [...first, ...named].filter((name) => name !== out.defaultBranch);
+    const looked = all.slice(0, ${MAX_HISTORY_BRANCHES});
+    if (all.length > looked.length) out.incomplete = true;
+    if (looked.length === 0) return;
+    const specs = looked.map((name, i) => "+refs/heads/" + name + ":refs/looked/" + i);
+    git(120, "-C", repo, "fetch", "-q", "--no-tags", "--filter=tree:0", "origin", ...specs);
+    if (!has(git(60, "-C", repo, "rev-list", "--glob=refs/looked"))) return;
+    const found = git(60, "-C", repo, "for-each-ref", "--contains", commit, "--format=%(refname)", "refs/looked");
+    out.branches = found.split("\n").filter(Boolean).map((ref) => looked[Number(ref.slice(12))]).sort();
+  });
+}
+rmSync(dir, { recursive: true, force: true });
+process.stdout.write(JSON.stringify(out));
+`;
+var HISTORY_TIMEOUT_MS = 8 * 6e4;
+function refNames(value, max) {
+  return Array.isArray(value) ? value.filter((name) => typeof name === "string" && REF_NAME_RE.test(name)).slice(0, max) : [];
+}
+function unanswered(commit) {
+  return {
+    commit,
+    tags: [],
+    branches: [],
+    problems: ["refs-unreadable", "default-branch-unreadable"]
+  };
+}
+function parseHistory(stdout, commit) {
+  let json2;
+  try {
+    json2 = JSON.parse(stdout);
+  } catch {
+    return unanswered(commit);
+  }
+  if (typeof json2 !== "object" || json2 === null || Array.isArray(json2)) {
+    return unanswered(commit);
+  }
+  const value = json2;
+  const listed2 = Array.isArray(value.problems) ? value.problems : [];
+  const problems = HISTORY_PROBLEMS.filter((problem) => listed2.includes(problem));
+  const answered = typeof value.onDefaultBranch === "boolean";
+  if (!answered && !problems.includes("default-branch-unreadable")) {
+    problems.push("default-branch-unreadable");
+  }
+  const defaultBranch = refNames([value.defaultBranch], 1)[0];
+  return {
+    commit,
+    ...defaultBranch !== void 0 ? { defaultBranch } : {},
+    ...answered ? { onDefaultBranch: value.onDefaultBranch } : {},
+    tags: refNames(value.tags, MAX_HISTORY_TAGS),
+    branches: refNames(value.branches, MAX_HISTORY_BRANCHES),
+    ...value.incomplete === true ? { incomplete: true } : {},
+    problems
+  };
+}
+
 // ../packages/core/src/policy/policy.ts
 var POLICY_FILE = "releaseproof.json";
 var MAX_POLICY_BYTES = 64 * 1024;
@@ -72705,8 +72821,8 @@ function renameHint(packages, name) {
   const similar = packages.filter(
     (pkg) => pkg.name !== void 0 && isPackageName(pkg.name) && baseName(pkg.name) === baseName(name)
   );
-  const names = [...new Set(similar.map((pkg) => pkg.name))].sort().slice(0, 3);
-  return names.length === 0 ? "" : `; the source has ${names.join(", ")}: if the release is that package under a new name, say so with --source-package`;
+  const names2 = [...new Set(similar.map((pkg) => pkg.name))].sort().slice(0, 3);
+  return names2.length === 0 ? "" : `; the source has ${names2.join(", ")}: if the release is that package under a new name, say so with --source-package`;
 }
 function planBuild(input) {
   const { inspection, target } = input;
@@ -73216,6 +73332,25 @@ async function rebuildPackage(source, target, options = {}) {
       return fail2(`checked out ${inspection.commit} but expected ${source.commit}`);
     }
     result.inspection = inspection;
+    const history = await runStage(
+      "history",
+      {
+        image: baseImage,
+        network: "bridge",
+        env: {
+          HOME: "/tmp",
+          GIT_TERMINAL_PROMPT: "0",
+          RP_REPOSITORY: source.repository,
+          RP_COMMIT: source.commit,
+          RP_REF: source.ref ?? ""
+        },
+        argv: ["node", "-e", HISTORY_JS],
+        timeoutMs: HISTORY_TIMEOUT_MS,
+        volumeReadOnly: true
+      },
+      false
+    );
+    result.history = parseHistory(history.stdout.toString("utf8"), source.commit);
     const planned = planBuild({
       inspection,
       target,
@@ -73687,13 +73822,13 @@ function manifestDifferences(release, rebuilt) {
     }
     const a2 = stringMap(release[field]);
     const b = stringMap(rebuilt[field]);
-    const names = [.../* @__PURE__ */ new Set([...Object.keys(a2), ...Object.keys(b)])].filter(
+    const names2 = [.../* @__PURE__ */ new Set([...Object.keys(a2), ...Object.keys(b)])].filter(
       (name) => !(Object.hasOwn(a2, name) && Object.hasOwn(b, name) && a2[name] === b[name])
     );
-    if (names.length === 0) {
+    if (names2.length === 0) {
       return void 0;
     }
-    for (const name of names) {
+    for (const name of names2) {
       differences.push({
         key: `${field}.${name}`,
         rules: isDependencies ? DEPENDENCY_RULES : SCRIPT_RULES
@@ -74317,6 +74452,101 @@ function fileRules(context4) {
   return findings;
 }
 
+// ../packages/core/src/rules/history.ts
+function isVersionTag(tag, version) {
+  return tag.endsWith(version) && !/[\d.]/.test(tag.at(-version.length - 1) ?? "");
+}
+function names(list) {
+  const more = list.length - 3;
+  return `${list.slice(0, 3).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+function historyRules(context4) {
+  const { history, version, origin } = context4;
+  if (!history) {
+    return [];
+  }
+  const commit = history.commit.slice(0, 7);
+  const { onDefaultBranch, tags, problems } = history;
+  const branch = history.defaultBranch ?? "the default branch";
+  const evidence = {
+    commit: history.commit,
+    ...history.defaultBranch !== void 0 ? { defaultBranch: history.defaultBranch } : {},
+    tags,
+    branches: history.branches
+  };
+  if (onDefaultBranch === void 0) {
+    const known = tags.length > 0 ? `The tag ${names(tags)} points at it, but the history of the default branch could not be read` : "The repository's branches could not be read";
+    return [
+      {
+        id: "rebuild-note",
+        severity: "info",
+        title: "could not check whether the source commit is on the default branch",
+        detail: `${known}, so it is not known whether ${commit} was ever merged. Look the commit up in the repository.`,
+        evidence
+      }
+    ];
+  }
+  if (onDefaultBranch) {
+    if (origin !== "published" || problems.includes("refs-unreadable") || history.incomplete || tags.some((tag) => isVersionTag(tag, version))) {
+      return [];
+    }
+    return [
+      {
+        id: "source-tag-missing",
+        severity: "low",
+        title: `no tag for ${version} points at the source commit`,
+        detail: `${commit} is on ${branch}, but ${tags.length > 0 ? `its only tags are ${names(tags)}` : "it has no tag"}. Many projects do not tag releases, or tag another commit; for one that does, ask which commit ${version} should come from.`,
+        evidence
+      }
+    ];
+  }
+  const expectedRef = context4.expectations.ref;
+  const accepted = history.branches.filter(
+    (name) => RELEASE_BRANCH_RE.test(name) || expectedRef !== void 0 && refMatches(expectedRef, `refs/heads/${name}`)
+  );
+  if (tags.length > 0 || accepted.length > 0) {
+    const where = tags.length > 0 ? `the tag ${names(tags)} points at it` : `it is on the release branch ${names(accepted)}`;
+    return [
+      {
+        id: "source-commit-not-on-default-branch",
+        severity: "info",
+        title: `the source commit is not on ${branch}`,
+        detail: `${commit} is not in the history of ${branch}; ${where}. That is normal for a release of an older major.`,
+        evidence
+      }
+    ];
+  }
+  if (origin === "local") {
+    return [
+      {
+        id: "source-commit-not-on-default-branch",
+        severity: "info",
+        title: `the source commit is not on ${branch}`,
+        detail: `${commit} is not in the history of ${branch}, and no tag or release branch has it. Before a release, for example on a pull request, that is normal.`,
+        evidence
+      }
+    ];
+  }
+  const elsewhere = history.branches.filter((name) => !accepted.includes(name));
+  const looked = [
+    elsewhere.length > 0 ? `It is on the branch ${names(elsewhere)}, which is not named like a release branch.` : "",
+    problems.includes("refs-unreadable") ? "The repository's tags and other branches could not be read, so one of them may have it." : problems.includes("branches-unreadable") ? "The repository's release branches could not be read, so one of them may have it." : history.incomplete ? "The repository has more branches than were looked at, so one of them may have it." : ""
+  ].filter((part) => part !== "");
+  return [
+    {
+      id: "source-commit-not-on-default-branch",
+      severity: "high",
+      title: `the source commit is not on ${branch}, and no tag or release branch has it`,
+      detail: [
+        `${commit} is not part of the project's history as the repository shows it now.`,
+        ...looked,
+        "GitHub serves a commit by its SHA even when its branch was deleted or when it only exists in a fork, so matching it does not mean that anybody reviewed it. A rewritten branch looks the same. Read the commit before you trust the release; --ref accepts a branch you do release from."
+      ].join(" "),
+      evidence
+    }
+  ];
+}
+
 // ../packages/core/src/rules/provenance.ts
 var USUAL_TRIGGERS = /* @__PURE__ */ new Set(["push", "release", "workflow_dispatch", "create", "schedule"]);
 function provenanceRules(context4) {
@@ -74559,6 +74789,7 @@ var ALL_RULES = [
   manifestRules,
   fileRules,
   sourceRules,
+  historyRules,
   policyRules
 ];
 function runRules(context4, rules = ALL_RULES) {
@@ -74588,6 +74819,7 @@ function buildVerdict(input) {
     provenanceHidden: input.provenanceHidden,
     previous: input.previous,
     expectations: input.expectations,
+    history: rebuild?.history,
     rebuildWarnings: rebuild?.plan?.warnings ?? [],
     policy: input.policy
   });
@@ -74711,6 +74943,7 @@ function rebuildReport(rebuild, durationMs, keepVolume) {
     image: rebuild.image,
     imageDigest: rebuild.imageDigest,
     toolVersion: rebuild.toolVersion,
+    ...rebuild.history ? { history: rebuild.history } : {},
     plan: rebuild.plan ? {
       packageDir: rebuild.plan.packageDir,
       manager: rebuild.plan.manager.spec ?? rebuild.plan.manager.name,
@@ -75274,6 +75507,23 @@ function previousLine(report2) {
     `${previous.version}, built from ${shortRepo(source.repository)}${details.length > 0 ? ` (${details.join(", ")})` : ""}`
   );
 }
+function historyLine(report2) {
+  const history = report2.rebuild?.history;
+  if (!history) {
+    return "";
+  }
+  const branch = history.defaultBranch ?? "the default branch";
+  const { name, version } = report2.package;
+  const own = [`${name}@${version}`, `v${version}`, version];
+  const tag = own.find((candidate) => history.tags.includes(candidate)) ?? history.tags.find((candidate) => candidate.endsWith(version)) ?? history.tags[0];
+  const noTag = history.problems.includes("refs-unreadable") ? "" : "no tag";
+  const parts = [
+    history.onDefaultBranch === void 0 ? "not known whether the commit is on the default branch" : `the commit is ${history.onDefaultBranch ? "" : "not "}on ${branch}`,
+    tag !== void 0 ? `tag ${tag}` : noTag,
+    history.branches.length > 0 ? `on ${history.branches.slice(0, 3).join(", ")}` : ""
+  ].filter((part) => part !== "");
+  return row("History", parts.join(", "));
+}
 function rebuildLines(report2) {
   const { rebuild, source } = report2;
   if (!rebuild) {
@@ -75292,7 +75542,7 @@ function rebuildLines(report2) {
     let out2 = row("Rebuild", `FAILED${duration(rebuild.durationMs)}  ${rebuild.failure ?? ""}`);
     out2 += digestLine;
     out2 += volumeLine;
-    const failed = [...rebuild.stages].reverse().find((stage) => stage.exitCode !== 0 || stage.timedOut);
+    const failed = [...rebuild.stages].reverse().find((stage) => stage.stage !== "history" && (stage.exitCode !== 0 || stage.timedOut));
     if (failed?.output) {
       const lines = failed.output.split("\n").filter((line) => line.trim() !== "").slice(-20);
       out2 += cont(`last output of the ${failed.stage} stage:`);
@@ -75330,8 +75580,8 @@ function policyLine(report2) {
   if (!policy.applied) {
     return row("Policy", `${policy.file} in the source, not used (--no-policy)`);
   }
-  const names = (settings) => settings.map((setting) => POLICY_SETTING_NAMES[setting]).filter((name) => name !== void 0);
-  const used = names(policy.used);
+  const names2 = (settings) => settings.map((setting) => POLICY_SETTING_NAMES[setting]).filter((name) => name !== void 0);
+  const used = names2(policy.used);
   const parts = [used.length > 0 ? `sets the ${used.join(", ")}` : "sets nothing"];
   if (policy.acknowledged > 0) {
     parts.push(
@@ -75339,7 +75589,7 @@ function policyLine(report2) {
     );
   }
   let out = row("Policy", `${policy.file} in the source: ${parts.join("; ")}`);
-  const overridden = names(policy.overridden);
+  const overridden = names2(policy.overridden);
   if (overridden.length > 0) {
     out += cont(`your options replace its ${overridden.join(", ")}`);
   }
@@ -75437,6 +75687,7 @@ function formatReport(report2, options = {}) {
   );
   out += provenanceLines(report2);
   out += previousLine(report2);
+  out += historyLine(report2);
   out += rebuildLines(report2);
   out += policyLine(report2);
   out += filesLine(report2);

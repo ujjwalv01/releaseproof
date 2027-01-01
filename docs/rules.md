@@ -162,7 +162,30 @@ lines to read first when the diff is long or many files changed.
 | --- | --- | --- |
 | `version-not-in-source` | low | The commit's package.json has a different version than the release. |
 | `no-lockfile` | low | The repository has no lockfile, so dependency versions are not pinned. |
-| `rebuild-note` | info | Other planner notes, such as git submodules being used. |
+| `source-commit-not-on-default-branch` | high / info | The source commit is not in the history of the repository's default branch, and no tag and no release branch has it. Info when one of them does, and for a tarball checked from disk with `--tarball`, which can come from a pull request. |
+| `source-tag-missing` | low | The commit is on the default branch, but no tag that ends in the version points at it. Only for published versions; a staged one is often tagged after approval. |
+| `rebuild-note` | info | Other planner notes, such as git submodules being used. Also when it could not be found out whether the commit is on the default branch. |
+
+### The commit's place in the repository
+
+Provenance certifies which commit a release was built from, not that anybody merged it. GitHub
+serves a commit by its SHA even when its branch was deleted, and also when it only exists in a
+fork. So the rebuild asks the repository where the commit is: on the default branch, under a
+tag, or on a release branch.
+
+- A release branch is recognised by its name: `release/…`, `releases/…`, `release-…`,
+  `maintenance/…`, `support/…`, a version such as `v7.x` or `15-stable`, a channel such as
+  `next`, `canary` or `latest-release`, and `main` or `master` when another branch is the
+  default. The branch named in the certificate also counts when it matches `--ref`.
+- The answer describes the repository as it is at the time of the check. A branch that was
+  rewritten or deleted after the release gives the `high` finding too, and then the commit is
+  what to read: what it changes, who wrote it, and why it is gone.
+- Only commits are downloaded for this, no files, in a container of its own that cannot write
+  to the build's volume. When GitHub does not answer, the report says so in a `rebuild-note`.
+- How often this happens without an attack: of 111 recent releases of popular packages
+  (surveyed on 2027-01-01), 85 were on the default branch, 20 were tagged outside it, 5 were on
+  a release branch without a tag, and one, `zod@4.6.6`, was nowhere: its branch was rewritten.
+- With `--no-rebuild` nothing is cloned, so none of this is checked.
 
 ## Policy rules
 

@@ -110,6 +110,31 @@ function previousLine(report: CheckReport): string {
   );
 }
 
+/** One row saying where the source commit is in the repository; nothing when nobody looked. */
+function historyLine(report: CheckReport): string {
+  const history = report.rebuild?.history;
+  if (!history) {
+    return "";
+  }
+  const branch = history.defaultBranch ?? "the default branch";
+  // A monorepo commit can have a tag per package: this package's own one first.
+  const { name, version } = report.package;
+  const own = [`${name}@${version}`, `v${version}`, version];
+  const tag =
+    own.find((candidate) => history.tags.includes(candidate)) ??
+    history.tags.find((candidate) => candidate.endsWith(version)) ??
+    history.tags[0];
+  const noTag = history.problems.includes("refs-unreadable") ? "" : "no tag";
+  const parts = [
+    history.onDefaultBranch === undefined
+      ? "not known whether the commit is on the default branch"
+      : `the commit is ${history.onDefaultBranch ? "" : "not "}on ${branch}`,
+    tag !== undefined ? `tag ${tag}` : noTag,
+    history.branches.length > 0 ? `on ${history.branches.slice(0, 3).join(", ")}` : "",
+  ].filter((part) => part !== "");
+  return row("History", parts.join(", "));
+}
+
 function rebuildLines(report: CheckReport): string {
   const { rebuild, source } = report;
   if (!rebuild) {
@@ -134,7 +159,7 @@ function rebuildLines(report: CheckReport): string {
     out += volumeLine;
     const failed = [...rebuild.stages]
       .reverse()
-      .find((stage) => stage.exitCode !== 0 || stage.timedOut);
+      .find((stage) => stage.stage !== "history" && (stage.exitCode !== 0 || stage.timedOut));
     if (failed?.output) {
       const lines = failed.output
         .split("\n")
@@ -285,6 +310,7 @@ export function formatReport(report: CheckReport, options: FormatOptions = {}): 
   );
   out += provenanceLines(report);
   out += previousLine(report);
+  out += historyLine(report);
   out += rebuildLines(report);
   out += policyLine(report);
   out += filesLine(report);

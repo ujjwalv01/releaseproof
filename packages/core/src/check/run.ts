@@ -11,6 +11,7 @@ import { fetchRegistryKeys } from "../provenance/keys.js";
 import { findRekorProvenance } from "../provenance/rekor.js";
 import type { ProvenanceResult } from "../provenance/types.js";
 import { verifyProvenance } from "../provenance/verify.js";
+import type { SourceHistory } from "../rebuild/history.js";
 import {
   type RebuildResult,
   rebuildPackage,
@@ -124,6 +125,8 @@ export interface RebuildReport {
   image?: string | undefined;
   imageDigest?: string | undefined;
   toolVersion?: string | undefined;
+  /** Where the source commit is in the repository. Absent when no commit was cloned. */
+  history?: SourceHistory | undefined;
   plan?:
     | {
         packageDir: string;
@@ -213,6 +216,7 @@ function rebuildReport(
     image: rebuild.image,
     imageDigest: rebuild.imageDigest,
     toolVersion: rebuild.toolVersion,
+    ...(rebuild.history ? { history: rebuild.history } : {}),
     plan: rebuild.plan
       ? {
           packageDir: rebuild.plan.packageDir,
