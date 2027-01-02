@@ -6,6 +6,7 @@
 // and load nothing from other hosts (see CONTENT_SECURITY_POLICY), and the build fails on a
 // link or anchor that points nowhere.
 
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -36,6 +37,15 @@ export const SPONSOR_URL = "https://github.com/sponsors/ujjwalv01";
 export const GOOGLE_VERIFICATION_FILE = "google0b4ac7ac2a6bfeb4.html";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, "..");
+
+/**
+ * The stylesheet with a fingerprint of its contents. Browsers keep style.css for a while, and a
+ * new page with the old styles can look broken; a changed stylesheet has a new address instead.
+ */
+export const STYLESHEET = `style.css?v=${createHash("sha256")
+  .update(readFileSync(path.join(HERE, "style.css")))
+  .digest("hex")
+  .slice(0, 12)}`;
 
 /**
  * The groups of the menu, each named after the heading it has on a phone, with the page it
@@ -415,7 +425,7 @@ ${ogUrlMeta}<meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <title>${escapeHtml(title)}</title>
 ${canonicalLink}<link rel="icon" href="${base}images/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="${base}style.css">
+<link rel="stylesheet" href="${base}${STYLESHEET}">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -488,7 +498,7 @@ export function checkLinks(pages, exists) {
         continue;
       }
       const hashAt = url.indexOf("#");
-      const target = (hashAt === -1 ? url : url.slice(0, hashAt)) || file;
+      const target = (hashAt === -1 ? url : url.slice(0, hashAt)).replace(/\?.*$/, "") || file;
       const anchor = hashAt === -1 ? "" : decodeURIComponent(url.slice(hashAt + 1));
       if (!pages.has(target) && !exists(target)) {
         problems.push(`${file}: ${attribute}="${value}" points to a missing file`);

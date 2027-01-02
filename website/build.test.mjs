@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -20,6 +21,7 @@ import {
   rewriteHref,
   SHARE_IMAGE,
   SITE_URL,
+  STYLESHEET,
   slugify,
   withoutGithubOnly,
 } from "./build.mjs";
@@ -248,6 +250,14 @@ describe("build", () => {
     }
   });
 
+  it("links the stylesheet with a fingerprint of the file that is published", () => {
+    const digest = createHash("sha256").update(page("style.css")).digest("hex");
+    expect(STYLESHEET).toBe(`style.css?v=${digest.slice(0, 12)}`);
+    for (const file of [...result.pages, "404.html"]) {
+      expect(page(file), file).toContain(`${STYLESHEET}">`);
+    }
+  });
+
   it("ships no JavaScript and loads nothing from other hosts", () => {
     for (const file of result.pages) {
       const html = page(file);
@@ -463,7 +473,7 @@ describe("build", () => {
         continue;
       }
       expect(url.startsWith(sitePath), `${tag} url ${url}`).toBe(true);
-      const rel = url.slice(sitePath.length) || "index.html";
+      const rel = url.slice(sitePath.length).replace(/\?.*$/, "") || "index.html";
       expect(existsSync(path.join(outDir, rel)), rel).toBe(true);
     }
 
