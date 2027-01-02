@@ -38,6 +38,16 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, "..");
 
 /**
+ * The groups of the menu, each named after the heading it has on a phone, with the page it
+ * starts at. A group goes on until the next one starts.
+ */
+export const MENU_GROUPS = [
+  { heading: "Start here", first: "index.html" },
+  { heading: "Reference", first: "rules.html" },
+  { heading: "Project", first: "architecture.html" },
+];
+
+/**
  * Every page of the site, in menu order. `source` is relative to the repository root. A new
  * Markdown file in docs/ must be added here; a test fails until it is.
  */
@@ -342,6 +352,21 @@ export function renderRobotsTxt() {
   return `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}sitemap.xml\n`;
 }
 
+/** The links of the menu in their groups. On a wide screen the groups are not shown. */
+function renderMenu(pages, current, base) {
+  const starts = MENU_GROUPS.map(({ first }) => pages.findIndex((item) => item.output === first));
+  return MENU_GROUPS.map(({ heading }, index) => {
+    const links = pages
+      .slice(starts[index], starts[index + 1])
+      .map((item) => {
+        const mark = item === current ? ' aria-current="page"' : "";
+        return `<li><a href="${base}${item.output}"${mark}>${escapeHtml(item.label)}</a></li>`;
+      })
+      .join("\n");
+    return `<div class="menu-group">\n<p class="menu-heading">${heading}</p>\n<ul>\n${links}\n</ul>\n</div>`;
+  }).join("\n");
+}
+
 /** One page of the site: header, menu, the rendered Markdown and a sidebar of boxes. */
 export function renderPage({ page, body, site, headings = [], base = "" }) {
   const isHome = page.output === "index.html";
@@ -350,12 +375,7 @@ export function renderPage({ page, body, site, headings = [], base = "" }) {
     ? "releaseproof verifies that an npm release matches its source: it rebuilds the package from the certified commit and compares the two, file by file."
     : `releaseproof documentation: ${page.label}`;
   const canonicalUrl = page.source ? pageUrl(page) : undefined;
-  const menu = site.pages
-    .map((item) => {
-      const current = item === page ? ' aria-current="page"' : "";
-      return `<li><a href="${base}${item.output}"${current}>${escapeHtml(item.label)}</a></li>`;
-    })
-    .join("\n");
+  const menu = renderMenu(site.pages, page, base);
   const hasToc = headings.length >= MIN_TOC_SECTIONS;
   const tocItems = hasToc ? renderTocLinks(headings) : "";
   const mobileToc = hasToc
@@ -403,11 +423,10 @@ ${canonicalLink}<link rel="icon" href="${base}images/favicon.svg" type="image/sv
 <header class="masthead">
 <a class="brand" href="${base}index.html"><img src="${base}images/favicon.svg" width="44" height="44" alt=""><span class="brand-name">releaseproof</span></a>
 <p class="tagline">Verify that an npm release matches its source before you trust it</p>
+<button class="menu-button" type="button" popovertarget="site-menu"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg>Menu</button>
 </header>
-<nav class="menu" aria-label="Site">
-<ul>
+<nav class="menu" id="site-menu" aria-label="Site" popover>
 ${menu}
-</ul>
 </nav>
 <div class="layout">
 <main id="content" class="box content" tabindex="-1">

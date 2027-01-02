@@ -10,6 +10,7 @@ import {
   GOOGLE_VERIFICATION_FILE,
   HOME_TITLE,
   imagePath,
+  MENU_GROUPS,
   PAGES,
   pageUrl,
   REPOSITORY,
@@ -364,6 +365,21 @@ describe("build", () => {
       expect(html).toMatch(/Version <a href="changelog\.html">\d+\.\d+\.\d+/);
       expect(html).toMatch(/<a href="rules\.html">\d+ rules<\/a>/);
     }
+  });
+
+  it("has every page in the menu once, in order and in a group", () => {
+    const menu = /<nav class="menu"[\s\S]*?<\/nav>/.exec(page("faq.html"))?.[0] ?? "";
+    expect([...menu.matchAll(/ href="([^"]+)"/g)].map((match) => match[1])).toEqual(
+      PAGES.map((entry) => entry.output),
+    );
+    const headings = [...menu.matchAll(/<p class="menu-heading">([^<]+)</g)];
+    expect(headings.map((match) => match[1])).toEqual(MENU_GROUPS.map((group) => group.heading));
+  });
+
+  it("opens the menu on a phone with a button and no script", () => {
+    const html = page("index.html");
+    const id = /<button class="menu-button"[^>]* popovertarget="([^"]+)"/.exec(html)?.[1];
+    expect(html).toMatch(new RegExp(`<nav class="menu" id="${id}"[^>]* popover>`));
   });
 
   it("marks the current page in the menu and names the commit it was built from", () => {
