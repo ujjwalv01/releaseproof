@@ -89,6 +89,11 @@ export function withEditedProvenance(
 /**
  * releaseproof@0.1.1: staged, checked, then approved. Its provenance was written to Rekor at
  * stage time (logIndex 3310501741) and is the bundle the registry serves since approval.
+ *
+ * The version was staged twice, from two commits, with a byte-identical tarball. Rekor keeps
+ * both entries for good, so a live lookup finds provenance from two commits and certifies
+ * neither. The captured fixtures below hold one entry; `rekor.network.test.ts` has the live
+ * case.
  */
 export const RELEASEPROOF_011 = {
   purl: "pkg:npm/releaseproof@0.1.1",
@@ -98,6 +103,22 @@ export const RELEASEPROOF_011 = {
   repository: "https://github.com/ujjwalv01/releaseproof",
   logIndex: 3310501741,
   rekorUuid: "108e9186e8c5677a111b04dc48ca27af608ba149d59a4d58e23e5f054206bd18c5168a126dfa727f",
+} as const;
+
+/**
+ * releaseproof@0.2.1: staged once, by one Release run, then approved. Rekor has its
+ * provenance (logIndex 3691562989) and, since approval, npm's publish attestation for the
+ * same tarball (logIndex 3691574149), which is signed with a registry key and not with a
+ * certificate. Used by the live Rekor test only; nothing of it is captured here.
+ */
+export const RELEASEPROOF_021 = {
+  purl: "pkg:npm/releaseproof@0.2.1",
+  sha512Hex:
+    "0cd15254ae5acdf64fa1a275e12f20ffd4af13898d28a59f2b1eeb9eaf1fc371ddab42346f7222b6ed0986d4441f1ac64b2045bea8b1c293c5ea5dadbc00d29a",
+  commit: "1af2730bef4365c934001f0dbc6d8a8fd316191b",
+  repository: "https://github.com/ujjwalv01/releaseproof",
+  logIndex: 3691562989,
+  publishLogIndex: 3691574149,
 } as const;
 
 export function releaseproofAttestations(): AttestationsResponse {
